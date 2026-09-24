@@ -28,20 +28,38 @@ export async function listMessageIds(page: Page): Promise<string[]> {
   );
 }
 
+/** Short enough that a stale read fails fast inside a poll loop. */
+const READ_TIMEOUT_MS = 2500;
+
+/**
+ * Reads the newest message of a role, or null if it cannot be read right now.
+ *
+ * Two things here are load-bearing, and both were learned the hard way:
+ *
+ * `.last()` rather than `.nth(count - 1)`. Resolving an index from a separate
+ * `count()` call is a race: ChatGPT re-renders the thread while a response
+ * streams, so by the time the index is used the node may be gone. Playwright
+ * then waits out its full 30s default timeout on an element that will never
+ * appear. `.last()` resolves at action time instead.
+ *
+ * Returning null instead of throwing. Every caller polls, so "not readable at
+ * this instant" is an ordinary intermediate state, not a failure. Throwing
+ * turned a transient re-render into a failed `send` that had, in fact,
+ * already delivered its message.
+ */
 export async function lastMessage(page: Page, role: "assistant" | "user"): Promise<MessageSnapshot | null> {
   const chain = role === "assistant" ? "assistantMessage" : "userMessage";
   const r = await resolveChain(page, chain);
   if (r.hit === null) return null;
-  const count = await r.locator.count();
-  if (count === 0) return null;
-  const node = r.locator.nth(count - 1);
-  return readMessage(node, role);
-}
 
-async function readMessage(node: Locator, role: MessageSnapshot["role"]): Promise<MessageSnapshot> {
-  const messageId = await node.getAttribute("data-message-id");
-  const text = await extractText(node);
-  return { messageId, role, text };
+  const node = r.locator.last();
+  try {
+    const messageId = await node.getAttribute("data-message-id", { timeout: READ_TIMEOUT_MS });
+    const text = await extractText(node, READ_TIMEOUT_MS);
+    return { messageId, role, text };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -53,7 +71,7 @@ async function readMessage(node: Locator, role: MessageSnapshot["role"]): Promis
  * Richer structure (nested lists, tables) is NOT faithfully reproduced --
  * use `--raw-html` if you need to parse it yourself.
  */
-export async function extractText(node: Locator): Promise<string> {
+export async function extractText(node: Locator, timeoutMs?: number): Promise<string> {
   return node.evaluate((el) => {
     const root = el as HTMLElement;
     const parts: string[] = [];
@@ -97,7 +115,7 @@ export async function extractText(node: Locator): Promise<string> {
       .join("")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
-  });
+  }, undefined, timeoutMs !== undefined ? { timeout: timeoutMs } : undefined);
 }
 
 export async function rawHtml(node: Locator): Promise<string> {
@@ -120,10 +138,21 @@ export async function waitForSettled(
   let lastText = "";
   let quietSince = 0;
 
+  let lastGood: MessageSnapshot | null = null;
+
   while (Date.now() < deadline) {
     const streaming = await isStreaming(page);
     const snap = await lastMessage(page, "assistant");
-    const text = snap?.text ?? "";
+
+    // A null read means the thread re-rendered mid-poll, not that the answer
+    // changed. Treating it as a change would restart the quiet timer on every
+    // transient hiccup and make settling needlessly slow and flaky.
+    if (snap === null) {
+      await sleep(streamPollMs);
+      continue;
+    }
+    lastGood = snap;
+    const text = snap.text;
 
     if (text !== lastText) {
       lastText = text;
@@ -134,6 +163,7 @@ export async function waitForSettled(
     }
     await sleep(streamPollMs);
   }
+  if (lastGood) return { settled: false, snapshot: lastGood };
   return { settled: false, snapshot: await lastMessage(page, "assistant") };
 }
 

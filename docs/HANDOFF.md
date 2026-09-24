@@ -114,6 +114,53 @@ Runtime state is in `~/.chatctl` (mode 0700) and never in the repo.
 
 ---
 
+## 4c. `chatctl split` and the race it uncovered (2026-09-24)
+
+`split` sends two independent prompts in parallel and collects both answers.
+Two design choices differ from the obvious implementation, and both are
+deliberate:
+
+**Two passes: resolve everything, then send.** A validation pass runs the full
+guard chain against every part before any message goes out. If part B is
+ambiguous, part A must not already be sitting in someone's conversation — a
+half-executed job is worse than a refused one, because the user cannot tell
+what landed. Verified live: with part B pointing at a non-existent alias, part
+A's prompt provably never reached its chat.
+
+**Parts are grouped by account.** The per-account lock is exclusive and fails
+fast rather than waiting, so two parts on the same account would make the
+second die with `E_LOCKED`. Groups run in parallel, parts within a group in
+order.
+
+Partial failure is treated as the normal case: one failing part never discards
+the other, each part carries its own status, and the command exits non-zero so
+a script can branch on incompleteness.
+
+### The race this exposed
+
+The first live run failed part B with a 30-second Playwright timeout:
+
+    locator.getAttribute: Timeout 30000ms exceeded
+    waiting for locator('[data-message-author-role='user']').nth(2)
+
+`lastMessage()` read `count()` and then indexed `nth(count - 1)`. ChatGPT
+re-renders the thread while a response streams, so by the time the index was
+used the node was gone, and Playwright waited out its full default timeout on
+an element that would never appear — inside a loop that polls every 250ms.
+
+Fixed in three parts:
+
+1. `.last()` instead of `.nth(count - 1)`, which resolves at action time.
+2. Explicit 2.5s read timeouts, so a stale read fails fast in a poll loop.
+3. `lastMessage()` returns null instead of throwing, and `waitForSettled()`
+   skips null reads rather than treating them as "the answer changed" — which
+   had been restarting the quiet timer on every transient hiccup.
+
+Run time for the same split went from 33s (one part dead) to 7s (both
+complete).
+
+---
+
 ## 4b. `chat open` made idempotent (2026-09-24)
 
 `chat open` unconditionally called `newPage()`, so opening a conversation that

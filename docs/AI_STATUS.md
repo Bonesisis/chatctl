@@ -5,7 +5,7 @@ things are the way they are, and what not to reverse — is in
 [HANDOFF.md](HANDOFF.md). **This file is the quick answer to "is X done?";
 HANDOFF.md is the answer to "why".**
 
-**Last updated:** 2026-09-24 · **Version:** 0.1.0 · **Tests:** 83 · **CI:** green (Node 22/24 × ubuntu/macos)
+**Last updated:** 2026-09-24 · **Version:** 0.1.0 · **Tests:** 86 · **CI:** green (Node 22/24 × ubuntu/macos)
 
 ## Legend
 
@@ -50,12 +50,14 @@ HANDOFF.md is the answer to "why".**
 | Table / nested list extraction | **open** | Best-effort only; use `--raw-html` |
 | `--json` output | **live** | stdout clean and parseable |
 | `--banner stdout\|stderr\|off` | **live** | Needed because SSH reorders the two streams |
-| Parallel sends across accounts | **impl** | Lock is per account, so it is safe by construction — not yet exercised under load |
+| Parallel sends across accounts | **live** | Two accounts answered their own question in 7s total; no crossing. Parts on one account are serialised, since the lock is exclusive |
 | Bot-check handling | **impl** | Detection coded, never triggered in practice |
 | M6 `model set` | **prep** | Exit 9. Model switcher is plan-dependent and absent on both test accounts |
 | `model show` | **impl** | Returns null where no switcher exists |
 | M7 daemon / RPC | **prep** | Exit 9. Protocol types done. SSH via the CLI already works |
-| `chatctl split` (two parts + synthesis) | **plan** | Designed, not started |
+| `chatctl split` — two parts, parallel | **live** | Two-pass: nothing is sent until both targets resolve. Verified incl. abort-before-send |
+| Split job record as JSON | **live** | mode 0600, carries no cookies, tokens or session data (asserted live) |
+| Split synthesis step | **plan** | Phase 3 |
 | Automatic question decomposition | **plan** | Deliberately after the explicit-parts version |
 | Job persistence as JSON | **plan** | Must exclude cookies, tokens and session data |
 | More than two parallel agents | **plan** | |

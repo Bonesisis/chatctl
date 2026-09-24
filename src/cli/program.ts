@@ -11,6 +11,7 @@ import {
   tabsCommand,
 } from "./commands/diagnostics.js";
 import { readCommand, sendCommand } from "./commands/message.js";
+import { splitCommand } from "./commands/split.js";
 import { setBannerTarget, setJsonMode, type BannerTarget } from "./output.js";
 import { configureLogger } from "../core/logger.js";
 import { ensureHome, paths } from "../config/paths.js";
@@ -70,6 +71,7 @@ export function buildProgram(): Command {
   program.addCommand(findTabCommand(globals));
   program.addCommand(sendCommand(globals));
   program.addCommand(readCommand(globals));
+  program.addCommand(splitCommand());
   program.addCommand(inspectCommand(globals));
   program.addCommand(modelCommand(globals));
   program.addCommand(daemonCommand());
@@ -87,6 +89,10 @@ Examples:
   chatctl send --account work --tab projekt1 "Hallo" --wait
   chatctl read --account work --tab projekt1
   chatctl inspect --tab projekt1              why is it refusing?
+
+  chatctl split --account-a W1 --tab-a chat1 --question-a "..." \
+                --account-b W2 --tab-b chat2 --question-b "..."
+                                              two chats in parallel, both answers
 
 Over SSH, stdout and stderr arrive on separate channels and can appear out of
 order. Add --banner stdout to keep the banner above the answer:

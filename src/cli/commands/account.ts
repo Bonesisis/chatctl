@@ -4,7 +4,14 @@ import { locateBrowser } from "../../browser/locate.js";
 import { loadSettings } from "../../config/load.js";
 import { contractTilde } from "../../config/paths.js";
 import { inspectProfile } from "../../accounts/profile.js";
-import { addAccount, listAccounts, removeAccount, requireAccount, updateAccount } from "../../accounts/registry.js";
+import {
+  addAccount,
+  listAccounts,
+  removeAccount,
+  renameAccount,
+  requireAccount,
+  updateAccount,
+} from "../../accounts/registry.js";
 import { activeAccountAlias, setActiveAccount } from "../../accounts/session.js";
 import { color, emitJson, isJsonMode, note, out, statusGlyph, table } from "../output.js";
 import type { IdentityMode } from "../../config/schema.js";
@@ -47,6 +54,10 @@ export function accountCommand(): Command {
           { header: "IDENTITY", get: (r) => r.mode },
         ]),
       );
+      // PROFILE describes the directory on disk, not the session inside it.
+      // Saying so once beats repeating it on every row.
+      note("");
+      note(color.dim("PROFILE is what is on disk. For login state run:  chatctl status"));
     });
 
   cmd
@@ -95,6 +106,22 @@ export function accountCommand(): Command {
       });
       if (isJsonMode()) return emitJson({ ok: true, account });
       out(`Updated account ${color.bold(account.alias)}`);
+    });
+
+  cmd
+    .command("rename")
+    .argument("<old>")
+    .argument("<new>")
+    .description("rename an account, moving its profile and chat aliases with it")
+    .action((from: string, to: string) => {
+      const r = renameAccount(from, to);
+      if (isJsonMode()) return emitJson({ ok: true, ...r });
+      out(`Renamed ${color.bold(r.from)} to ${color.bold(r.to)}`);
+      out(`  profile: ${contractTilde(r.oldProfileDir)} -> ${contractTilde(r.newProfileDir)}`);
+      if (r.chatAliasesMoved) out(`  chat aliases moved: ${r.chatAliasesMoved}`);
+      if (r.wasActive) out(`  still the active account`);
+      note("");
+      note(color.dim(`Start it again with:  chatctl account start ${r.to}`));
     });
 
   cmd
@@ -152,9 +179,9 @@ export function accountCommand(): Command {
           `${result.version.Browser} (pid ${result.pid ?? "?"}) on port ${account.debugPort}`,
       );
       const p = inspectProfile(account);
-      if (p.state !== "ready") {
+      if (p.state !== "initialized") {
         note("");
-        note(color.yellow(`This profile has no session yet. Log in once:  chatctl account login ${alias}`));
+        note(color.yellow(`This profile is brand new. Log in once:  chatctl account login ${alias}`));
       }
     });
 
@@ -203,7 +230,7 @@ export function accountCommand(): Command {
         table(
           [
             { k: "profile dir", v: contractTilde(p.dir), s: p.state === "missing" ? "fail" : "ok" },
-            { k: "state", v: p.state, s: p.state === "ready" ? "ok" : "warn" },
+            { k: "state", v: p.state, s: p.state === "initialized" ? "ok" : "warn" },
             { k: "has session data", v: p.hasCookies ? "yes" : "no", s: p.hasCookies ? "ok" : "warn" },
             { k: "browser running", v: p.running ? `yes (pid ${p.pid})` : "no", s: p.running ? "ok" : "warn" },
             { k: "port hijacked", v: p.portHijacked ? "YES" : "no", s: p.portHijacked ? "fail" : "ok" },

@@ -3,7 +3,16 @@ import { join } from "node:path";
 import { findPortOwner } from "../browser/endpoint.js";
 import type { ResolvedAccount } from "./registry.js";
 
-export type ProfileState = "missing" | "empty" | "ready";
+/**
+ * What is on disk, and nothing more.
+ *
+ * "initialized" deliberately does NOT mean "logged in" or "ready to use": it
+ * only means Chrome has written a profile here. Whether a ChatGPT account is
+ * signed in can only be answered by the live identity check (guard G8), which
+ * `chatctl status` performs. An earlier "ready" read as a green light it could
+ * not actually give.
+ */
+export type ProfileState = "missing" | "empty" | "initialized";
 
 export interface ProfileInfo {
   dir: string;
@@ -30,15 +39,15 @@ export function inspectProfile(account: ResolvedAccount): ProfileInfo {
     return { dir, state: "missing", hasCookies: false, running: false, pid: null, portHijacked };
   }
 
-  // "Default/Cookies" is the marker that Chrome has created a real profile
-  // here. Its presence does not prove a ChatGPT login -- only the live
-  // identity check (guard G8) can do that.
+  // "Default/Cookies" only marks that Chrome has created a profile here. It
+  // says nothing about a ChatGPT login -- Chrome writes it on first launch,
+  // before any site is visited. Only guard G8 can answer the login question.
   const cookieDb = join(dir, "Default", "Cookies");
   const hasCookies = existsSync(cookieDb) && safeSize(cookieDb) > 0;
 
   return {
     dir,
-    state: hasCookies ? "ready" : "empty",
+    state: hasCookies ? "initialized" : "empty",
     hasCookies,
     running,
     pid: running ? owner?.pid ?? null : null,

@@ -1,6 +1,16 @@
 import { fail } from "../core/errors.js";
-import { loadAccountsFile, loadSettings, saveAccountsFile } from "../config/load.js";
+import {
+  loadAccountsFile,
+  loadAliases,
+  loadSettings,
+  loadState,
+  saveAccountsFile,
+  saveAliases,
+  saveState,
+} from "../config/load.js";
 import { expandTilde, paths } from "../config/paths.js";
+import { existsSync, renameSync } from "node:fs";
+import { inspectProfile } from "./profile.js";
 import type { AccountConfig, IdentityMode } from "../config/schema.js";
 
 /** An account with every optional field resolved to a concrete value. */
@@ -85,7 +95,13 @@ export function addAccount(input: AddAccountInput): ResolvedAccount {
     // Each account gets its own user-data-dir. One Chrome process per profile
     // directory is what makes the separation a process boundary rather than a
     // convention -- see docs/ARCHITECTURE.md.
-    profileDir: `~/.chatctl/profiles/${input.alias}`,
+    //
+    // Stored as the resolved absolute path rather than "~/.chatctl/...":
+    // a literal tilde is expanded against the real home directory, which
+    // silently ignores CHATCTL_HOME and would scatter profiles outside the
+    // state directory everything else uses. A hand-written "~/..." in the file
+    // still works on read.
+    profileDir: defaultProfileDir(input.alias),
     debugPort: port,
     ...(input.email ? { expectedEmail: input.email } : {}),
     ...(input.browserPath ? { browserPath: input.browserPath } : {}),
@@ -136,4 +152,97 @@ export function removeAccount(alias: string): { profileDir: string } {
 
 export function defaultProfileDir(alias: string): string {
   return paths.profileFor(alias);
+}
+
+export interface RenameResult {
+  from: string;
+  to: string;
+  oldProfileDir: string;
+  newProfileDir: string;
+  chatAliasesMoved: number;
+  wasActive: boolean;
+}
+
+/**
+ * Renames an account, moving its profile directory and migrating everything
+ * keyed by the old alias: chat aliases, the active-account pointer and the
+ * per-account active chat.
+ *
+ * Refuses while the browser is running. Moving a user-data-dir out from under a
+ * live Chrome corrupts the profile, and a corrupted profile means a lost login
+ * -- which is exactly the thing a rename must not cost.
+ *
+ * The session itself survives the move: Chrome's profile encryption key lives
+ * in the login Keychain per application, not per profile path, so a directory
+ * moved on the same machine stays usable.
+ */
+export function renameAccount(from: string, to: string): RenameResult {
+  const account = requireAccount(from);
+
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(to)) {
+    fail("E_CONFIG_INVALID", `"${to}" is not a valid alias.`, {
+      hint: "Use letters, digits, - and _, starting with a letter or digit.",
+    });
+  }
+  if (from === to) fail("E_USAGE", "The new alias is the same as the old one.");
+  if (findAccount(to)) fail("E_ACCOUNT_EXISTS", `An account named "${to}" already exists.`);
+
+  const profile = inspectProfile(account);
+  if (profile.running) {
+    fail("E_BROWSER_NOT_RUNNING", `Account "${from}" has a running browser (pid ${profile.pid}).`, {
+      hint: `Stop it first:  chatctl account stop ${from}`,
+    });
+  }
+
+  const newProfileDir = paths.profileFor(to);
+  if (existsSync(newProfileDir)) {
+    fail("E_CONFIG_INVALID", `A profile directory already exists at ${newProfileDir}.`, {
+      hint: "Move or delete it before reusing this alias.",
+    });
+  }
+
+  if (existsSync(account.profileDir)) {
+    try {
+      renameSync(account.profileDir, newProfileDir);
+    } catch (e) {
+      fail("E_CONFIG_INVALID", `Could not move the profile directory: ${String(e)}`, { cause: e });
+    }
+  }
+
+  // Registry entry. Written before the rest so a later failure leaves the
+  // account findable under its new name rather than lost between the two.
+  const file = loadAccountsFile();
+  const idx = file.accounts.findIndex((a) => a.alias === from);
+  const current = file.accounts[idx] as AccountConfig;
+  file.accounts[idx] = { ...current, alias: to, profileDir: newProfileDir };
+  saveAccountsFile(file);
+
+  const aliases = loadAliases();
+  const chatAliases = aliases.byAccount[from];
+  let chatAliasesMoved = 0;
+  if (chatAliases) {
+    chatAliasesMoved = Object.keys(chatAliases).length;
+    aliases.byAccount[to] = chatAliases;
+    delete aliases.byAccount[from];
+    saveAliases(aliases);
+  }
+
+  const state = loadState();
+  const wasActive = state.activeAccount === from;
+  if (wasActive) state.activeAccount = to;
+  const activeChat = state.activeChatByAccount[from];
+  if (activeChat !== undefined) {
+    state.activeChatByAccount[to] = activeChat;
+    delete state.activeChatByAccount[from];
+  }
+  saveState(state);
+
+  return {
+    from,
+    to,
+    oldProfileDir: account.profileDir,
+    newProfileDir,
+    chatAliasesMoved,
+    wasActive,
+  };
 }

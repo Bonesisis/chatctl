@@ -199,7 +199,12 @@ ssh my-mac chatctl send --account work --tab projekt1 "Hallo" --wait
 | `chatctl model set` | Not implemented — see [ROADMAP](docs/ROADMAP.md) |
 | `chatctl daemon …` | Not implemented — see [ROADMAP](docs/ROADMAP.md) |
 
-Global flags: `--account/-a`, `--tab/-t`, `--conv`, `--target`, `--json`, `--quiet/-q`.
+Global flags: `--account/-a`, `--tab/-t`, `--conv`, `--target`, `--json`,
+`--quiet/-q`, `--banner <stderr|stdout|off>`.
+
+> **Over SSH, add `--banner stdout`.** SSH carries stdout and stderr on separate
+> channels and delivers them in whatever order they arrive, so the banner can
+> otherwise appear *after* the answer it describes.
 
 ### Exit codes
 
@@ -370,7 +375,9 @@ More detail in [docs/SECURITY.md](docs/SECURITY.md).
 ## Project status
 
 **MVP milestones M1–M5 are implemented and verified end to end** on two Macs
-(an M1 MacBook Air over SSH included), against a real Chrome 153.
+(an M1 MacBook Air over SSH included), against a real Chrome 153 and a live
+signed-in ChatGPT account: all nine guards, multi-line send with composer
+read-back, streaming detection, code-block extraction and alias round trips.
 
 Not implemented, with the contracts defined in code:
 

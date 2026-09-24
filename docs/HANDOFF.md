@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-09-24
 **Version:** 0.1.0
-**Status:** MVP (M1–M5) implemented; M6 and M7 are specified stubs.
+**Status:** MVP (M1–M5) implemented and **verified end to end against a signed-in account**. M6 and M7 are specified stubs.
 
 This file is the entry point for anyone — human or AI — picking the project up.
 Read it before the code.
@@ -48,24 +48,31 @@ usage pattern.
 | `inspect` report | All nine guards and thirteen selector chains reported individually. |
 | Unit tests | 66 tests, no browser required. `npm run test`. |
 
-### NOT verified — be honest about this
+### Verified against a signed-in account
 
-**The full send/read round trip against a signed-in account has not been run.**
+The send/read round trip has now been run for real, on the M1 over SSH, signed
+into a live ChatGPT account:
 
-Verification stopped at the login wall, because signing in requires credentials
-and `chatctl` deliberately has no code path that enters them. The guard chain
-correctly refused, which validates everything up to and including G7/G8 — but
-the following remain unproven against a live logged-in page:
+| Check | Result |
+|---|---|
+| All nine guards on a real chat page | G1–G9 pass, no drift |
+| `readIdentity()` against `/api/auth/session` | returns the signed-in email; G8 enforces |
+| Composer input + read-back | exact match, including a **multi-line** message — no premature submit |
+| Send button click and thread confirmation | user turn confirmed, message id returned |
+| `--wait` / `waitForSettled()` | complete answers; `streamQuietMs: 1200` proved sufficient |
+| Conversation id capture on an unsaved chat | captured on first send, alias re-bind offered |
+| Alias round trip | `chat alias` → `read --tab` resolves correctly |
+| Code block extraction | multi-line code keeps newlines and indentation |
+| `--json` on stdout | clean and parseable |
 
-- typing into the ProseMirror composer and the composer read-back check
-- locating and clicking the send button on a real chat page
-- confirming the user turn appeared in the thread
-- streaming detection and `waitForSettled()`
-- Markdown/code-block reconstruction in `extractText()`
-- `readIdentity()` against a real `/api/auth/session` response
-- the conversation-id capture when an unsaved chat is first used
+Four real defects surfaced during this pass and were fixed — see section 4a.
 
-**The first thing to do after logging in is [section 6](#6-first-task-finish-verification).**
+### Still not verified
+
+- The Linux `spawn` launcher path (macOS uses `open -na`).
+- `chatctl chat open` against a conversation that is not already loaded.
+- Behaviour under an actual bot check (none appeared).
+- Model switching (M6) is not implemented at all.
 
 ---
 
@@ -98,6 +105,31 @@ Runtime state is in `~/.chatctl` (mode 0700) and never in the repo.
 | `src/chats/resolve.ts` | The refusal-to-guess logic and every ambiguity case. |
 | `src/browser/launcher.ts` | Why `open -na` and not `spawn`. |
 | `config/default.selectors.json` | The fragile surface, isolated as data. |
+
+---
+
+## 4a. Defects found during live verification
+
+Recorded because each was invisible until the tool ran against a real page.
+
+1. **Global options shadowed subcommand options.** `--conv` and `--target` are
+   declared on the program, so commander gave them precedence and
+   `chatctl chat alias probe --conv <id>` reported "Specify what to bind" while
+   the id sat unread in the global options. The value vanished with no error.
+   Fixed by reading both sources; `tests/cli.options.test.ts` now fails on any
+   new unhandled collision.
+2. **Banner ordering.** stdout/stderr were written through Node's buffered
+   streams, so the target banner could appear after the answer. Switched to
+   synchronous `writeSync`, which fixes it locally. **Over SSH it is not
+   fixable from the remote side** — SSH carries the two as separate multiplexed
+   channels (verified with a minimal two-line probe). Hence the new
+   `--banner stdout|stderr|off` flag.
+3. **False drift reports.** `inspect` called chains "missing" when they were
+   merely state-dependent (no send button on an empty composer, no messages in
+   an empty thread). Now classified as `absent` / `scoped`. A report that cries
+   wolf gets ignored, which defeats its purpose.
+4. **Stale selectors.** `threadRoot` and `accountMenuButton` had genuinely
+   moved. Updated to `#thread` and `accounts-profile-button` in selectors v2.
 
 ---
 
@@ -149,44 +181,19 @@ reintroduce a bug that was already fixed.
 
 ---
 
-## 6. First task: finish verification
+## 6. Where to pick up
 
-Once an account is signed in:
+Verification is done (section 2). The most useful next steps, in order:
 
-```bash
-chatctl account start work
-chatctl account login work          # sign in by hand
-chatctl status                      # must show: signed in as <your email>
-
-# Open two or three chats in that window, then:
-chatctl chat list --account work
-chatctl inspect --account work --index-or-target …   # expect G1–G9 all pass
-```
-
-Then exercise the unverified paths:
-
-```bash
-chatctl chat alias probe --index 1
-chatctl send --account work --tab probe "Reply with exactly: OK" --wait
-chatctl read --account work --tab probe
-chatctl send --account work --tab probe "Show me a Python hello world" --wait
-```
-
-Check specifically:
-
-1. Does `inspect` report every selector chain as `primary`? Any `fallback` on a
-   real chat page means `config/default.selectors.json` needs updating —
-   **do that first**, and bump `verifiedAt`.
-2. Does the composer read-back pass with a multi-line message?
-3. Does `--wait` return a complete answer, or is `streamQuietMs` (1200 ms) too
-   low?
-4. Are code blocks fenced correctly with their language?
-5. Does `readIdentity()` return your email, so G8 actually enforces?
-
-Then re-run the negative tests from section 2 and update this file with what you
-found.
-
----
+1. **Re-run `chatctl inspect` before trusting anything after a gap in time.**
+   The ChatGPT UI moves. A chain reporting `fallback` on a real chat page means
+   `config/default.selectors.json` needs updating — do that before debugging
+   anything else. See [SELECTORS.md](SELECTORS.md).
+2. **M6, model switching.** Analysis and a safe implementation order are in
+   [ROADMAP.md](ROADMAP.md). Note the model switcher was absent entirely on the
+   account tested, so it is plan-dependent; test on an account that has one.
+3. **M7, the daemon.** Optional. The CLI over SSH already works well.
+4. **Linux support.** The `spawn` fallback exists but has never run.
 
 ## 7. Development
 

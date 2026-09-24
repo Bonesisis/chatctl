@@ -76,8 +76,12 @@ export function chatCommand(globals: () => GlobalOpts): Command {
         return;
       }
 
-      let conv = o.conv ?? null;
-      let target = o.target ?? null;
+      // --conv and --target are also declared globally (they mean "which chat"),
+      // and commander lets the program-level option shadow the subcommand's.
+      // Reading both makes either position work instead of silently losing the
+      // value: `chatctl chat alias x --conv Y` and `chatctl --conv Y chat alias x`.
+      let conv = o.conv ?? g.conv ?? null;
+      let target = o.target ?? g.target ?? null;
 
       if (o.index !== undefined) {
         const { rows } = await listTabs(account);
@@ -160,7 +164,8 @@ export function chatCommand(globals: () => GlobalOpts): Command {
       const account = resolveAccount(g.account);
       const allowlist = loadAllowlist();
 
-      const url = o.url ?? (o.conv ? `https://chatgpt.com/c/${o.conv}` : "https://chatgpt.com/");
+      const conv = o.conv ?? g.conv ?? null;
+      const url = o.url ?? (conv ? `https://chatgpt.com/c/${conv}` : "https://chatgpt.com/");
 
       // Even a URL we construct ourselves goes through the guard. A --url the
       // user passes must never become a way to drive an arbitrary site.

@@ -1,3 +1,4 @@
+import { writeSync } from "node:fs";
 import pc from "picocolors";
 import type { GuardStep } from "../guard/preflight.js";
 import type { ResolvedAccount } from "../accounts/registry.js";
@@ -10,29 +11,50 @@ const CHECK = "✓";
 const CROSS = "✗";
 const ELLIPSIS = "…";
 
+export type BannerTarget = "stderr" | "stdout" | "off";
+
 let jsonMode = false;
-let quietBanner = false;
+let bannerTarget: BannerTarget = "stderr";
 
 export function setJsonMode(on: boolean): void {
   jsonMode = on;
 }
-export function setQuietBanner(on: boolean): void {
-  quietBanner = on;
+/**
+ * Where the target banner goes.
+ *
+ * "stderr" (default) keeps `chatctl read` pipeable without any flag. But SSH
+ * carries stdout and stderr as separate multiplexed channels and delivers them
+ * in whatever order they arrive, so over SSH the banner can surface *after* the
+ * answer it describes -- verified, and not fixable from the remote side.
+ * "stdout" trades pipe cleanliness for guaranteed ordering, which is what you
+ * want when reading along interactively over SSH.
+ */
+export function setBannerTarget(t: BannerTarget): void {
+  bannerTarget = t;
 }
 export function isJsonMode(): boolean {
   return jsonMode;
 }
 
-/** stdout carries the payload. Everything else goes to stderr so `--json` stays pipeable. */
+/**
+ * stdout carries the payload, stderr carries context, so `--json` stays pipeable.
+ *
+ * Both use writeSync rather than the stream API. When stdout and stderr are
+ * pipes -- which is exactly the case over SSH -- Node buffers them
+ * independently, so the target banner could surface *after* the answer it
+ * describes. A tool whose promise is "you always see which chat this came
+ * from" cannot afford that, and synchronous writes to the file descriptors
+ * keep the two streams in the order they were emitted.
+ */
 export function out(s: string): void {
-  process.stdout.write(s + "\n");
+  writeSync(1, s + "\n");
 }
 export function note(s: string): void {
-  process.stderr.write(s + "\n");
+  writeSync(2, s + "\n");
 }
 
 export function emitJson(value: unknown): void {
-  process.stdout.write(JSON.stringify(value, null, 2) + "\n");
+  writeSync(1, JSON.stringify(value, null, 2) + "\n");
 }
 
 /**
@@ -41,7 +63,8 @@ export function emitJson(value: unknown): void {
  * "are you sure it went to the right place?" should never require guessing.
  */
 export function banner(account: ResolvedAccount, pid: number | null, chat?: ChatTarget, via?: string): void {
-  if (quietBanner) return;
+  if (bannerTarget === "off") return;
+  const line = bannerTarget === "stdout" ? out : note;
   const a = [
     `account=${pc.bold(account.alias)}`,
     `profile=${contractTilde(account.profileDir)}`,
@@ -50,7 +73,7 @@ export function banner(account: ResolvedAccount, pid: number | null, chat?: Chat
   ]
     .filter(Boolean)
     .join("  ");
-  note(pc.dim(ARROW + " ") + a);
+  line(pc.dim(ARROW + " ") + a);
 
   if (chat) {
     const c = [
@@ -61,8 +84,8 @@ export function banner(account: ResolvedAccount, pid: number | null, chat?: Chat
     ]
       .filter(Boolean)
       .join("  ");
-    note(pc.dim(ARROW + " ") + c);
-    note(pc.dim(ARROW + " ") + `url=${chat.url}`);
+    line(pc.dim(ARROW + " ") + c);
+    line(pc.dim(ARROW + " ") + `url=${chat.url}`);
   }
 }
 
@@ -117,6 +140,12 @@ export function statusGlyph(status: string): string {
     case "fail":
     case "missing":
       return pc.red(CROSS);
+    // Conditional chains that are simply not on the page right now: neutral,
+    // because their absence carries no information about selector health.
+    case "absent":
+    case "scoped":
+    case "n/a":
+      return pc.dim("\u00b7");
     default:
       return pc.dim("-");
   }

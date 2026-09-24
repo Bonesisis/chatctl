@@ -8,9 +8,14 @@ import type { TargetSelector } from "../chats/resolve.js";
 
 export interface SelectorReport {
   chain: string;
-  status: "primary" | "fallback" | "missing";
+  /**
+   * "absent" = a conditional chain not on the page right now.
+   * "scoped"  = only meaningful inside a message node, so not judged here.
+   */
+  status: "primary" | "fallback" | "missing" | "absent" | "scoped";
   selector: string | null;
   matches: number;
+  conditional: boolean;
 }
 
 export interface InspectResult {
@@ -73,9 +78,16 @@ export async function inspect(account: ResolvedAccount, selector: TargetSelector
 }
 
 async function reportSelectors(page: import("playwright-core").Page): Promise<SelectorReport[]> {
-  const chains = Object.keys(loadSelectors().chains);
+  const selectors = loadSelectors();
+  const conditional = new Set(selectors.conditional);
+  const scoped = new Set(selectors.scoped);
   const out: SelectorReport[] = [];
-  for (const chain of chains) {
+  for (const chain of Object.keys(selectors.chains)) {
+    if (scoped.has(chain)) {
+      out.push({ chain, status: "scoped", selector: null, matches: 0, conditional: true });
+      continue;
+    }
+    const isConditional = conditional.has(chain);
     const r = await resolveChain(page, chain);
     out.push(
       r.hit
@@ -84,8 +96,18 @@ async function reportSelectors(page: import("playwright-core").Page): Promise<Se
             status: r.hit.drift ? "fallback" : "primary",
             selector: r.hit.selector,
             matches: r.hit.count,
+            conditional: isConditional,
           }
-        : { chain, status: "missing", selector: null, matches: 0 },
+        : {
+            chain,
+            // A conditional chain that is absent is not broken: there is simply
+            // no send button on an empty composer, and no messages in an empty
+            // thread. Only an unconditional miss is a real failure.
+            status: isConditional ? "absent" : "missing",
+            selector: null,
+            matches: 0,
+            conditional: isConditional,
+          },
     );
   }
   return out;

@@ -74,6 +74,19 @@ export const selectorsSchema = z.object({
   verifiedAt: z.string().optional(),
   note: z.string().optional(),
   chains: z.record(z.string(), z.array(z.string()).min(1)),
+  /**
+   * Chains whose absence is normal rather than drift: an empty composer has no
+   * send button, an empty thread has no messages, a free account has no model
+   * switcher. Reporting these as broken would train the reader to ignore the
+   * report.
+   */
+  conditional: z.array(z.string()).default([]),
+  /**
+   * Chains that are only meaningful relative to a root element (a message node),
+   * never against the page as a whole. Resolving them standalone yields a
+   * meaningless result, so diagnostics skip them.
+   */
+  scoped: z.array(z.string()).default([]),
   timings: z.object({
     domReadyMs: z.number().int().positive(),
     streamQuietMs: z.number().int().positive(),

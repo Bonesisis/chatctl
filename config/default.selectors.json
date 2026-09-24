@@ -1,7 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "verifiedAt": "2026-09-24",
-  "note": "Every entry is a fallback chain, tried in order. The first hit wins. If a non-primary entry wins, chatctl reports SELECTOR_DRIFT so you know the UI moved. See docs/SELECTORS.md before editing.",
+  "note": "Every entry is a fallback chain, tried in order; the first hit wins. If a non-primary entry wins, chatctl reports SELECTOR_DRIFT so you know the UI moved. Chains listed in `conditional` are state-dependent and are expected to be absent sometimes (an empty composer has no send button, an empty thread has no messages), so their absence is not drift. Verified against Chrome 153 / chatgpt.com on the date above. See docs/SELECTORS.md before editing.",
   "chains": {
     "composer": [
       "#prompt-textarea",
@@ -20,7 +20,7 @@
       "button[aria-label='Stop generating']"
     ],
     "threadRoot": [
-      "main div.flex.flex-col.text-sm",
+      "#thread",
       "main [role='presentation']",
       "main"
     ],
@@ -59,6 +59,7 @@
       "[role='menuitem']"
     ],
     "accountMenuButton": [
+      "[data-testid='accounts-profile-button']",
       "[data-testid='profile-button']",
       "button[aria-label*='Open Profile Menu']"
     ]
@@ -68,5 +69,20 @@
     "streamQuietMs": 1200,
     "streamPollMs": 250,
     "defaultReadTimeoutMs": 180000
-  }
+  },
+  "conditional": [
+    "sendButton",
+    "stopButton",
+    "anyMessage",
+    "assistantMessage",
+    "userMessage",
+    "messageContent",
+    "loginWall",
+    "botCheck",
+    "modelSwitcherButton",
+    "modelSwitcherItem"
+  ],
+  "scoped": [
+    "messageContent"
+  ]
 }

@@ -11,7 +11,7 @@ import {
   tabsCommand,
 } from "./commands/diagnostics.js";
 import { readCommand, sendCommand } from "./commands/message.js";
-import { setJsonMode, setQuietBanner } from "./output.js";
+import { setBannerTarget, setJsonMode, type BannerTarget } from "./output.js";
 import { configureLogger } from "../core/logger.js";
 import { ensureHome, paths } from "../config/paths.js";
 
@@ -22,6 +22,7 @@ export interface GlobalOpts {
   target?: string;
   json?: boolean;
   quiet?: boolean;
+  banner?: BannerTarget;
 }
 
 export function buildProgram(): Command {
@@ -40,12 +41,21 @@ export function buildProgram(): Command {
     .option("--target <id>", "CDP target id to target")
     .option("--json", "emit machine-readable JSON on stdout")
     .option("-q, --quiet", "suppress the target banner")
+    .option(
+      "--banner <where>",
+      "where the target banner goes: stderr (default), stdout or off. Use stdout over SSH, which reorders the two streams.",
+      "stderr",
+    )
     .hook("preAction", () => {
       const opts = program.opts<GlobalOpts>();
       setJsonMode(Boolean(opts.json));
-      // In JSON mode the banner would be the only thing on stderr a script
-      // does not want; suppress it there by default.
-      setQuietBanner(Boolean(opts.quiet || opts.json));
+      // In JSON mode the banner is noise for the script consuming the output,
+      // so it is off there regardless of --banner.
+      const requested: BannerTarget = opts.json || opts.quiet ? "off" : (opts.banner ?? "stderr");
+      if (!["stderr", "stdout", "off"].includes(requested)) {
+        throw new Error(`--banner must be stderr, stdout or off (got "${requested}")`);
+      }
+      setBannerTarget(requested);
       ensureHome();
       configureLogger({ file: paths.logFile() });
     });
@@ -77,6 +87,10 @@ Examples:
   chatctl send --account work --tab projekt1 "Hallo" --wait
   chatctl read --account work --tab projekt1
   chatctl inspect --tab projekt1              why is it refusing?
+
+Over SSH, stdout and stderr arrive on separate channels and can appear out of
+order. Add --banner stdout to keep the banner above the answer:
+  ssh my-mac chatctl read --tab projekt1 --banner stdout
 
 Exit codes:
   0 ok   2 config   3 browser   4 no target   5 ambiguous

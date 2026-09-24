@@ -80,7 +80,7 @@ reporting false drift.
 | `botCheck` | G7 | medium | Cloudflare markers. Only detected — never worked around. |
 | `modelSwitcherButton` | `model show` | low | Experimental. |
 | `modelSwitcherItem` | `model set` (M6) | low | Not implemented. |
-| `accountMenuButton` | identity DOM fallback | low | Rarely yields an email. |
+| `accountMenuButton` | identity DOM fallback | low | `accounts-profile-button` since 2026-09. Rarely yields an email. |
 
 ## Timings
 
@@ -133,6 +133,48 @@ on the wrong model.
 `chatctl model show` (read-only) is implemented. `chatctl model set` exits 9
 until mechanism 1 is implemented and mechanism 2 has been verified against a
 stable selector set. See [ROADMAP.md](ROADMAP.md), M6.
+
+## Verified findings, 2026-09-24 (selectors v2)
+
+Checked against Chrome 153 and a live, signed-in chatgpt.com session:
+
+| Chain | Finding |
+|---|---|
+| `composer` | `#prompt-textarea` still correct. |
+| `sendButton` | `[data-testid='send-button']` correct, `aria-label="Send prompt"`, `type=submit` — **but it only exists once the composer holds text.** An empty composer shows plus/dictation/voice buttons instead. Its absence there is state, not drift. |
+| `threadRoot` | The old `main div.flex.flex-col.text-sm` no longer matches. Real structure is `main > div[role=presentation] > div#thread`, so **`#thread`** is now the primary. |
+| `accountMenuButton` | Renamed: **`accounts-profile-button`**, not `profile-button`. |
+| `modelSwitcherButton` | Absent on this account entirely (the header shows "Compare plans"). The model switcher is **plan-dependent**, so its absence is not necessarily drift. |
+| Code blocks | Now rendered by **CodeMirror** (`pre.cm-content > code`, highlighting via its own span classes). |
+
+Two reporting concepts came out of this and are encoded in the config:
+
+- **`conditional`** — chains whose absence is normal (`sendButton` on an empty
+  composer, `anyMessage` in an empty thread, `loginWall` when logged in).
+  `chatctl inspect` shows these as `absent`, not `missing`.
+- **`scoped`** — chains only meaningful relative to a message node
+  (`messageContent`). Resolving them against the page is meaningless, so
+  diagnostics skip them.
+
+Both exist for one reason: a report that cries wolf teaches the reader to ignore
+it, and then the one real breakage goes unnoticed.
+
+## Code block languages are not recoverable
+
+ChatGPT's CodeMirror code blocks carry **no language marker at all** — no
+`language-*` class, no data attribute, no visible label. This was verified by
+walking every attribute of every element in a message.
+
+So `extractText()` emits bare fences:
+
+    ```
+    def fizzbuzz(n):
+        ...
+    ```
+
+Content, newlines and indentation are preserved correctly; only the language tag
+is missing. The `language-*` lookup stays in the code because it costs nothing
+and would work again if that changes.
 
 ## Text extraction is best-effort
 

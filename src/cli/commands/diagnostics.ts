@@ -122,6 +122,8 @@ export function findTabCommand(globals: () => GlobalOpts): Command {
     .action(async (o: { url?: string; title?: string; conv?: string }) => {
       const g = globals();
       const account = resolveAccount(g.account);
+      // --conv is also a global option, which shadows this one; read both.
+      const wantConv = o.conv ?? g.conv ?? null;
       await withConnection(account.debugPort, async (conn) => {
         const all = await inventory(conn);
         const { chats } = await discoverChats(conn, account.alias);
@@ -130,7 +132,7 @@ export function findTabCommand(globals: () => GlobalOpts): Command {
         const hits = all.filter((t) => {
           if (o.url && !t.url.toLowerCase().includes(o.url.toLowerCase())) return false;
           if (o.title && !t.title.toLowerCase().includes(o.title.toLowerCase())) return false;
-          if (o.conv && byTarget.get(t.targetId)?.conversationId !== o.conv.toLowerCase()) return false;
+          if (wantConv && byTarget.get(t.targetId)?.conversationId !== wantConv.toLowerCase()) return false;
           return true;
         });
 
@@ -198,7 +200,12 @@ export function inspectCommand(globals: () => GlobalOpts): Command {
             { header: "CHAIN", get: (r) => r.chain },
             { header: "STATUS", get: (r) => r.status },
             { header: "MATCHES", get: (r) => String(r.matches), align: "right" },
-            { header: "SELECTOR", get: (r) => r.selector ?? color.dim("-") },
+            {
+              header: "SELECTOR",
+              get: (r) =>
+                r.selector ??
+                color.dim(r.status === "scoped" ? "(only valid inside a message)" : r.conditional ? "(not on page right now)" : "-"),
+            },
           ]),
         );
         out("");
@@ -209,13 +216,18 @@ export function inspectCommand(globals: () => GlobalOpts): Command {
           out(color.dim("Page is not a logged-in chat surface, so the chat selectors above are expected to miss."));
           out(color.dim("Fix the guard failure first, then re-run inspect to judge selector health."));
         } else {
+          const broken = result.selectors.filter((s) => s.status === "missing");
+          if (broken.length) {
+            out(color.red(`${broken.length} chain(s) match nothing: ${broken.map((s) => s.chain).join(", ")}`));
+            out(color.dim("These are not state-dependent, so this is real breakage."));
+          }
           const drifted = result.selectors.filter((s) => s.status === "fallback");
           if (drifted.length) {
             // A fallback winning on a real chat page means the UI moved. Saying
             // so is what turns a future silent breakage into something actionable.
             out(color.yellow(`${drifted.length} chain(s) fell back to a secondary selector -- the ChatGPT UI has changed.`));
             out(color.dim("See docs/SELECTORS.md for how to update config/default.selectors.json."));
-          } else {
+          } else if (!broken.length) {
             out(color.green("All selector chains matched their primary selector."));
           }
         }

@@ -69,6 +69,12 @@ export async function extractText(node: Locator): Promise<string> {
 
       if (tag === "pre") {
         const code = e.querySelector("code");
+        // ChatGPT renders code blocks with CodeMirror as of 2026-09, and those
+        // carry NO language marker anywhere in the DOM -- no language- class,
+        // no data attribute, no visible label (verified by walking every
+        // attribute of a message). So the fence usually comes out bare. The
+        // lookup stays because it costs nothing and still works for renderers
+        // that do expose it.
         const langClass = code?.className.match(/language-([A-Za-z0-9+#_-]+)/);
         const lang = langClass?.[1] ?? "";
         const body = (code?.textContent ?? e.textContent ?? "").replace(/\n+$/, "");

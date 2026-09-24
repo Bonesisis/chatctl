@@ -126,23 +126,48 @@ chatctl account login work          # sign in once on this machine too
 
 ### If `chatctl` is not on the PATH over SSH
 
-npm's global bin directory is often absent from a non-interactive SSH PATH.
-Check where it went and add it to your shell profile:
+This one is easy to get wrong. `ssh host <command>` runs a **non-interactive,
+non-login** shell, which reads neither `~/.zprofile` nor `~/.zshrc`. On macOS it
+typically gets only:
 
-```bash
-npm prefix -g                       # e.g. /Users/you/.npm-global
+```
+/usr/bin:/bin:/usr/sbin:/sbin
 ```
 
+That is missing Homebrew — so even `node` is absent, not just `chatctl`.
+
+For zsh the right file is **`~/.zshenv`**, which zsh sources for *every*
+invocation. Check where npm put its global bin first:
+
 ```bash
-echo 'export PATH="$HOME/.npm-global/bin:$PATH"' >> ~/.zprofile
+ssh my-mac 'npm prefix -g'          # e.g. /Users/you/.npm-global
 ```
 
-`~/.zprofile` is read by login shells, which is what `ssh host command` uses.
-Add the same line to `~/.bash_profile` if the remote shell is bash. Then:
+Then create `~/.zshenv` on that machine:
+
+```sh
+# Sourced by zsh for EVERY invocation, including `ssh host <command>`.
+for d in /opt/homebrew/bin "$HOME/.npm-global/bin"; do
+  case ":$PATH:" in
+    *":$d:"*) ;;
+    *) [ -d "$d" ] && PATH="$d:$PATH" ;;
+  esac
+done
+export PATH
+```
+
+The `case` guard matters: `.zshenv` also runs for nested shells, and without it
+the PATH grows a duplicate entry every level down.
+
+Verify:
 
 ```bash
+ssh my-mac 'command -v node && command -v chatctl'
 ssh my-mac chatctl status
 ```
+
+If the remote login shell is bash, the equivalent file is `~/.bashrc` — bash
+reads it for non-interactive SSH commands, unlike `~/.bash_profile`.
 
 ## Using it over SSH
 

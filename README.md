@@ -189,7 +189,7 @@ ssh my-mac chatctl send --account work --tab projekt1 "Hallo" --wait
 | `chatctl chat alias <name>` | Bind a name (`--conv`, `--target`, `--index`, `--remove`) |
 | `chatctl chat aliases` | Show this account's chat aliases |
 | `chatctl chat use <alias>` | Set the default chat |
-| `chatctl chat open` | Open a new tab (`--conv`, `--url`; allowlist enforced) |
+| `chatctl chat open` | Open a chat, **reusing a tab that already shows it** (`--conv`, `--url`, `--alias`, `--focus`) |
 | `chatctl tabs list [--all]` | Raw tabs; `--all` also shows blocked ones |
 | `chatctl find-tab` | Search tabs (`--url`, `--title`, `--conv`); never acts |
 | `chatctl send <message>` | Send to exactly one chat (`--wait`, `--timeout`) |
@@ -385,8 +385,9 @@ Not implemented, with the contracts defined in code:
 - **M7 — local daemon.** The CLI is fully functional standalone; the daemon
   would only amortise the CDP connection. Protocol in `src/transport/protocol.ts`.
 
-See [docs/HANDOFF.md](docs/HANDOFF.md) for the current state, what was verified
-how, and where to pick the work up. Architecture is in
+See [docs/AI_STATUS.md](docs/AI_STATUS.md) for a capability-by-capability status
+table, and [docs/HANDOFF.md](docs/HANDOFF.md) for the reasoning, what was
+verified how, and where to pick the work up. Architecture is in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Development

@@ -11,6 +11,8 @@
 | M5 | Read the answer | **done** (same caveat) |
 | M6 | Switch model | **not implemented** — contract defined |
 | M7 | Local daemon and SSH access | **not implemented** — protocol defined; SSH already works via the CLI |
+| — | `chat open` idempotent | **done, verified** (2026-09-24) |
+| M8 | `chatctl split` — two parts plus synthesis | **planned**, see below |
 
 Verification details are in [HANDOFF.md](HANDOFF.md).
 
@@ -63,6 +65,37 @@ Requirements when implemented:
 Touch points: `src/transport/protocol.ts` (contract, done),
 `src/transport/daemon.ts`, `src/transport/client.ts`, plus a `--daemon` flag in
 `src/cli/program.ts`.
+
+## M8 — split a question across accounts, then synthesise
+
+**Goal:** send two independent sub-questions to two accounts in parallel, then
+have a third chat merge the answers.
+
+Deliberate order, safest first:
+
+1. **Explicit parts only.** `--question-a` / `--question-b` supplied by the
+   caller. No automatic decomposition. This keeps the first version about
+   orchestration — parallel sends, per-part failure handling, result
+   collection — rather than about prompt engineering.
+2. **Parallel execution.** Safe by construction: the lock is per account, and
+   two accounts are two Chrome processes on two ports. Output must be collected
+   per part, never interleaved on one stream.
+3. **Partial failure is the normal case**, not an edge case. One part failing
+   must not discard the other. The synthesis prompt has to state which parts are
+   missing rather than quietly synthesising from one.
+4. **Synthesis step.** Its prompt must forbid inventing anything absent from
+   both inputs and must mark contradictions explicitly.
+5. **Automatic decomposition last.** Splitting a question well is a semantic
+   problem: the parts must be genuinely independent, or part B waits on
+   definitions from part A and the parallelism is a lie.
+
+Constraints that carry over unchanged:
+
+- Every part resolves its target through the existing guard chain. No new path
+  to the browser.
+- Job JSON must contain **no cookies, tokens or session data** — only aliases,
+  conversation ids, prompts and answers.
+- Ambiguity in any part fails that part; it never falls back to another account.
 
 ## Beyond the MVP
 

@@ -3,7 +3,7 @@ import { readIdentity, type IdentityResult } from "../accounts/identity.js";
 import { isStreaming } from "../browser/dom.js";
 import type { CdpConnection } from "../browser/connect.js";
 import { loadAllowlist } from "../config/load.js";
-import { ChatctlError, fail } from "../core/errors.js";
+import { ChatctlError } from "../core/errors.js";
 import { discoverChats } from "../chats/discover.js";
 import { resolveTarget, type Resolution, type TargetSelector } from "../chats/resolve.js";
 import type { ChatTarget } from "../chats/model.js";

@@ -1,13 +1,8 @@
 import { Command } from "commander";
-import { withConnection } from "../../browser/connect.js";
 import { listTabs } from "../../ops/listTabs.js";
-import { discoverChats } from "../../chats/discover.js";
-import { listAliases, removeAlias, setAlias } from "../../chats/aliases.js";
+import { openChat } from "../../ops/openChat.js";
+import { listAliases, removeAlias, requireAlias, setAlias } from "../../chats/aliases.js";
 import { resolveAccount, setActiveChat } from "../../accounts/session.js";
-import { requireAlias } from "../../chats/aliases.js";
-import { loadAllowlist } from "../../config/load.js";
-import { checkOrigin } from "../../guard/allowlist.js";
-import { classifyUrl } from "../../guard/url.js";
 import { fail } from "../../core/errors.js";
 import { color, emitJson, isJsonMode, note, out, table, truncate } from "../output.js";
 import type { GlobalOpts } from "../program.js";
@@ -156,42 +151,60 @@ export function chatCommand(globals: () => GlobalOpts): Command {
 
   cmd
     .command("open")
-    .option("--conv <id>", "open an existing conversation")
-    .option("--url <url>", "open an explicit URL (must pass the allowlist)")
-    .description("open a new ChatGPT tab in this account's browser")
-    .action(async (o: { conv?: string; url?: string }) => {
+    .option("--conv <id>", "conversation to open")
+    .option("--url <url>", "explicit URL (must pass the allowlist)")
+    .option("--focus", "bring the tab to the front of its window")
+    .option("--alias <name>", "bind this chat alias to the conversation once it is open")
+    .description("open a chat, reusing a tab that already shows it")
+    .action(async (o: { conv?: string; url?: string; focus?: boolean; alias?: string }) => {
       const g = globals();
       const account = resolveAccount(g.account);
-      const allowlist = loadAllowlist();
+      // --conv is declared globally too, and the global one shadows this;
+      // read both so either position works.
+      const conv = o.conv ?? g.conv ?? undefined;
 
-      const conv = o.conv ?? g.conv ?? null;
-      const url = o.url ?? (conv ? `https://chatgpt.com/c/${conv}` : "https://chatgpt.com/");
+      const result = await openChat({
+        account,
+        ...(conv ? { conversationId: conv } : {}),
+        ...(o.url ? { url: o.url } : {}),
+        ...(o.focus ? { focus: true } : {}),
+      });
 
-      // Even a URL we construct ourselves goes through the guard. A --url the
-      // user passes must never become a way to drive an arbitrary site.
-      const origin = checkOrigin(url, allowlist);
-      if (!origin.allowed) {
-        fail("E_ORIGIN_NOT_ALLOWED", `Refusing to open ${url}: ${origin.reason}`, {
-          details: [`allowed origins: ${allowlist.origins.join(", ")}`],
+      if (o.alias) {
+        if (result.conversationId) {
+          setAlias(account.alias, o.alias, { kind: "conversation", conversationId: result.conversationId });
+        } else if (result.chat) {
+          // A fresh chat has no durable id yet, so the alias can only be
+          // pinned to the tab until the first message is sent.
+          setAlias(account.alias, o.alias, { kind: "target", targetId: result.chat.targetId });
+        }
+      }
+
+      if (isJsonMode()) {
+        return emitJson({
+          ok: true,
+          account: account.alias,
+          reused: result.reused,
+          url: result.url,
+          conversationId: result.conversationId,
+          targetId: result.chat?.targetId ?? null,
+          alias: o.alias ?? result.chat?.alias ?? null,
         });
       }
-      const verdict = classifyUrl(url, allowlist);
-      if (!verdict.ok) {
-        fail("E_PATH_NOT_ALLOWED", `Refusing to open ${url}: ${verdict.reason}`);
-      }
 
-      await withConnection(account.debugPort, async (conn) => {
-        const page = await conn.context.newPage();
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-        const { chats } = await discoverChats(conn, account.alias);
-        const opened = chats.find((c) => c.page === page);
-        if (isJsonMode()) {
-          emitJson({ ok: true, account: account.alias, url, targetId: opened?.targetId ?? null, conversationId: opened?.conversationId ?? null });
-        } else {
-          out(`Opened ${url}`);
-          if (opened) out(`  target=${opened.targetId.slice(0, 12)}  conv=${opened.conversationId ?? "<unsaved>"}`);
+      out(
+        result.reused
+          ? `${color.green("Reusing")} the tab that already shows this chat.`
+          : `${color.green("Opened")} a new tab.`,
+      );
+      out(`  url=${result.url}`);
+      if (result.chat) out(`  target=${result.chat.targetId.slice(0, 12)}  conv=${result.conversationId ?? "<unsaved>"}`);
+      if (o.alias) {
+        out(`  alias=${color.bold(o.alias)}`);
+        if (!result.conversationId) {
+          note(color.yellow("This chat has no conversation id yet, so the alias is pinned to the tab and will break when it is reopened."));
         }
-      });
+      }
     });
 
   return cmd;

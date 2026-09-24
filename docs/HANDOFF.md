@@ -7,6 +7,12 @@
 This file is the entry point for anyone — human or AI — picking the project up.
 Read it before the code.
 
+For a quick "is X done?" table rather than the reasoning, see
+[AI_STATUS.md](AI_STATUS.md). This file explains *why*; that one tracks *what*.
+
+**Documentation note:** `ARCHITECTURE.md`, `ROADMAP.md`, `SECURITY.md` and
+`SELECTORS.md` all live under `docs/`, not at the repository root.
+
 ---
 
 ## 1. What this is
@@ -105,6 +111,42 @@ Runtime state is in `~/.chatctl` (mode 0700) and never in the repo.
 | `src/chats/resolve.ts` | The refusal-to-guess logic and every ambiguity case. |
 | `src/browser/launcher.ts` | Why `open -na` and not `spawn`. |
 | `config/default.selectors.json` | The fragile surface, isolated as data. |
+
+---
+
+## 4b. `chat open` made idempotent (2026-09-24)
+
+`chat open` unconditionally called `newPage()`, so opening a conversation that
+was already open produced a second tab for it. That is worse than merely
+untidy: two tabs showing one conversation make it unaddressable by `--conv` or
+by alias (`E_DUPLICATE_CONVERSATION`), so the naive version could silently
+break the addressing it existed to enable.
+
+Now: the decision lives in `src/chats/openDecision.ts` as a **pure function**
+(`decideOpen`), because every branch in it is a targeting decision and those are
+what this tool must never get wrong. The IO wrapper moved from the CLI command
+into `src/ops/openChat.ts`, where it belongs — the CLI had been carrying
+business logic, which violates the layering rule in section 4.
+
+Behaviour, all four paths live-verified against two real accounts:
+
+| Situation | Result |
+|---|---|
+| Conversation already open once | reuses that tab, creates nothing |
+| Conversation not open | creates a tab, navigates, verifies it landed |
+| Conversation open twice already | `E_DUPLICATE_CONVERSATION` (exit 5), **does not open a third** |
+| New chat (no conversation id) | always creates — a new chat cannot already be open |
+
+Post-navigation it re-checks origin, path, the conversation id actually loaded,
+and page shape. `goto` resolving proves nothing: a redirect to a login wall or
+an error page resolves just as successfully.
+
+One defect surfaced while testing this and was fixed in the same pass: opening a
+conversation belonging to a *different* account failed correctly but **left the
+useless tab open**, where it polluted `chat list` and captured an alias pointing
+at a chat that could not be driven. Now such a tab is closed again. A login wall
+or bot check still leaves its tab open, because those are things the user has to
+resolve in that very window.
 
 ---
 

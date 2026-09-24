@@ -12,7 +12,7 @@
 | M6 | Switch model | **not implemented** — contract defined |
 | M7 | Local daemon and SSH access | **not implemented** — protocol defined; SSH already works via the CLI |
 | — | `chat open` idempotent | **done, verified** (2026-09-24) |
-| M8 | `chatctl split` — two parts plus synthesis | **planned**, see below |
+| M8 | `chatctl split` — two parts plus synthesis | **done, verified** (2026-09-24) |
 
 Verification details are in [HANDOFF.md](HANDOFF.md).
 
@@ -66,7 +66,10 @@ Touch points: `src/transport/protocol.ts` (contract, done),
 `src/transport/daemon.ts`, `src/transport/client.ts`, plus a `--daemon` flag in
 `src/cli/program.ts`.
 
-## M8 — split a question across accounts, then synthesise
+## M8 — split a question across accounts, then synthesise — DONE
+
+Steps 1–4 below are implemented and live-verified; step 5 (automatic
+decomposition) is not.
 
 **Goal:** send two independent sub-questions to two accounts in parallel, then
 have a third chat merge the answers.

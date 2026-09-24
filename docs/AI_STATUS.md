@@ -5,7 +5,7 @@ things are the way they are, and what not to reverse — is in
 [HANDOFF.md](HANDOFF.md). **This file is the quick answer to "is X done?";
 HANDOFF.md is the answer to "why".**
 
-**Last updated:** 2026-09-24 · **Version:** 0.1.0 · **Tests:** 86 · **CI:** green (Node 22/24 × ubuntu/macos)
+**Last updated:** 2026-09-24 · **Version:** 0.1.0 · **Tests:** 98 · **CI:** green (Node 22/24 × ubuntu/macos)
 
 ## Legend
 
@@ -45,7 +45,7 @@ HANDOFF.md is the answer to "why".**
 | Duplicate conversation detection | **live** | `open`, `send` and `read` all refuse with exit 5 |
 | `chat open` idempotent (reuse existing tab) | **live** | Reuse, create, foreign-conversation and duplicate cases all exercised |
 | `send` with composer read-back | **live** | Multi-line messages verified intact |
-| `read`, `--wait`, streaming detection | **live** | `streamQuietMs: 1200` sufficient in practice |
+| `read`, `--wait`, streaming detection | **live** | Settles on a cleared stop button, or on `stuckIndicatorMs` (12s) of unchanged text if the indicator never clears |
 | Code block extraction | **live** | Newlines and indentation preserved; **language tag is not recoverable** (CodeMirror exposes none) |
 | Table / nested list extraction | **open** | Best-effort only; use `--raw-html` |
 | `--json` output | **live** | stdout clean and parseable |
@@ -57,8 +57,11 @@ HANDOFF.md is the answer to "why".**
 | M7 daemon / RPC | **prep** | Exit 9. Protocol types done. SSH via the CLI already works |
 | `chatctl split` — two parts, parallel | **live** | Two-pass: nothing is sent until both targets resolve. Verified incl. abort-before-send |
 | Split job record as JSON | **live** | mode 0600, carries no cookies, tokens or session data (asserted live) |
-| Split synthesis step | **plan** | Phase 3 |
+| Split synthesis step | **live** | Skips by default when a part failed; `--allow-partial-synthesis` opts in and the prompt then forces the answer to declare the gap |
+| Truncated answers marked for synthesis | **live** | A cut-off analysis is flagged twice in the prompt |
+| Synthesis target validated up front | **live** | A bad synthesis alias refuses the job before either part is sent — verified, nothing leaked |
 | Automatic question decomposition | **plan** | Deliberately after the explicit-parts version |
+| Reproducing the stuck streaming indicator | **open** | Seen in 5 of 8 runs one evening, not reproducible since. Safety net in place; diagnostics log `stuckOn` if it returns |
 | Job persistence as JSON | **plan** | Must exclude cookies, tokens and session data |
 | More than two parallel agents | **plan** | |
 

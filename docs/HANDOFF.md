@@ -114,6 +114,43 @@ Runtime state is in `~/.chatctl` (mode 0700) and never in the repo.
 
 ---
 
+## 4d. The 180-second hang, and what was actually wrong (2026-09-24)
+
+Repeated `send --wait` runs took **exactly 181 seconds** — the full
+`defaultReadTimeoutMs` — and returned an answer marked as timed out. Five of
+eight runs one evening; the others finished in 4–10s.
+
+Rather than guess, `waitForSettled` was instrumented to log every poll. The
+failing runs said:
+
+    settle timed out  polls=641  nullReads=0  textChanges=2
+
+That is decisive. Reads worked (`nullReads=0`) and the text had long since
+stabilised (`textChanges=2`), so the only remaining condition was the
+streaming check — `isStreaming()` was returning true for 641 consecutive
+polls. Something in the stop-button chain matched a visible element that never
+went away.
+
+**The root cause was not reproduced.** After clearing a stale lock from an
+earlier interrupted run, 3 of 3 and then 2 of 2 runs settled normally with
+`via=null` — nothing in the chain matching at all. The trigger remains unknown.
+
+What was fixed is the failure *class*, which matters more than the instance:
+
+- `waitForSettled` no longer depends solely on the stop button. The indicator
+  is a hint; unchanged text is the evidence. After `stuckIndicatorMs` (12s) of
+  identical text it settles regardless, logging a warning that the indicator
+  never cleared. A cosmetic UI quirk can no longer stall a command for three
+  minutes with no explanation.
+- `streamingState()` reports *which* selector decided, and the timeout warning
+  records `stuckOn`. If it recurs, the cause is one log line away instead of
+  another evening of bisection.
+
+Worth keeping in mind: a stuck indicator is invisible from outside. The command
+does not error, it just hangs. That is why the diagnostics stay in.
+
+---
+
 ## 4c. `chatctl split` and the race it uncovered (2026-09-24)
 
 `split` sends two independent prompts in parallel and collects both answers.
@@ -270,6 +307,41 @@ reintroduce a bug that was already fixed.
 
 ---
 
+## 5b. `split` with synthesis (2026-09-24)
+
+`split` now optionally runs a third chat that merges both answers.
+
+The decision that carries the weight is **when not to synthesise**. A merge of
+one of two analyses is textually indistinguishable from a complete answer — the
+reader sees confident prose and nothing warns them. So:
+
+- A failed part **skips** the synthesis by default.
+- `--allow-partial-synthesis` opts into it, and the prompt then *requires* the
+  answer itself to state which perspective is missing. The job summary is not
+  enough; whoever reads the answer may never see it.
+- A **truncated** part is flagged twice in the prompt — once globally, once at
+  the analysis — since a cut-off sentence otherwise reads as a conclusion.
+- `synthesisGate()` is a pure function, tested, because this is a correctness
+  decision rather than an IO detail.
+
+Three defects were found and fixed while testing it live:
+
+1. **The synthesis target was validated only after both parts were sent.** A bad
+   synthesis alias therefore burned two real conversations before failing. It is
+   now part of the same up-front validation pass — verified: with a bad
+   synthesis alias, neither part's prompt reached its chat.
+2. **Exit code ignored the synthesis.** A failed or skipped synthesis still
+   exited 0, so a script could not tell. Both now exit non-zero.
+3. **`E_BUSY` when the synthesis targets a chat that just answered a part.**
+   Guard G9 was right, but this is the job's own previous step finishing, not a
+   conflict. The synthesis now waits, bounded, for its target to settle first.
+
+Also fixed in `extractText`: an empty `<pre>` produced a bare code fence, so a
+read taken mid-render reported 8 characters of "answer" that were just
+```` ``` ```` twice.
+
+---
+
 ## 6. Where to pick up
 
 Verification is done (section 2). The most useful next steps, in order:
@@ -278,11 +350,14 @@ Verification is done (section 2). The most useful next steps, in order:
    The ChatGPT UI moves. A chain reporting `fallback` on a real chat page means
    `config/default.selectors.json` needs updating — do that before debugging
    anything else. See [SELECTORS.md](SELECTORS.md).
-2. **M6, model switching.** Analysis and a safe implementation order are in
+2. **The stuck streaming indicator** (section 4d) is mitigated but not
+   explained. If `settle timed out` appears with a non-null `stuckOn`, that log
+   line names the selector — fix the chain rather than the safety net.
+3. **M6, model switching.** Analysis and a safe implementation order are in
    [ROADMAP.md](ROADMAP.md). Note the model switcher was absent entirely on the
    account tested, so it is plan-dependent; test on an account that has one.
-3. **M7, the daemon.** Optional. The CLI over SSH already works well.
-4. **Linux support.** The `spawn` fallback exists but has never run.
+4. **M7, the daemon.** Optional. The CLI over SSH already works well.
+5. **Linux support.** The `spawn` fallback exists but has never run.
 
 ## 7. Development
 

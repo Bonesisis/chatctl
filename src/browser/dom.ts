@@ -2,6 +2,7 @@ import type { Locator, Page } from "playwright-core";
 import { resolveChain, timings } from "../config/selectors.js";
 import { fail } from "../core/errors.js";
 import { sleep } from "./endpoint.js";
+import { log } from "../core/logger.js";
 
 export interface MessageSnapshot {
   messageId: string | null;
@@ -9,15 +10,35 @@ export interface MessageSnapshot {
   text: string;
 }
 
+export interface StreamingState {
+  streaming: boolean;
+  /** Which selector of the chain decided this, for diagnostics. */
+  via: string | null;
+  matches: number;
+}
+
+/**
+ * Whether ChatGPT is still producing a response.
+ *
+ * Reports *which* selector decided it, because a stuck "still streaming" is
+ * invisible from outside: the command simply hangs until its read timeout, and
+ * without this there is no way to tell a genuinely slow answer from a selector
+ * matching something that never goes away.
+ */
+export async function streamingState(page: Page): Promise<StreamingState> {
+  const stop = await resolveChain(page, "stopButton");
+  if (stop.hit === null) return { streaming: false, via: null, matches: 0 };
+  try {
+    const visible = await stop.locator.first().isVisible({ timeout: 500 });
+    return { streaming: visible, via: stop.hit.selector, matches: stop.hit.count };
+  } catch {
+    return { streaming: false, via: stop.hit.selector, matches: stop.hit.count };
+  }
+}
+
 /** True while ChatGPT is still producing a response. */
 export async function isStreaming(page: Page): Promise<boolean> {
-  const stop = await resolveChain(page, "stopButton");
-  if (stop.hit === null) return false;
-  try {
-    return await stop.locator.first().isVisible({ timeout: 500 });
-  } catch {
-    return false;
-  }
+  return (await streamingState(page)).streaming;
 }
 
 export async function listMessageIds(page: Page): Promise<string[]> {
@@ -96,6 +117,10 @@ export async function extractText(node: Locator, timeoutMs?: number): Promise<st
         const langClass = code?.className.match(/language-([A-Za-z0-9+#_-]+)/);
         const lang = langClass?.[1] ?? "";
         const body = (code?.textContent ?? e.textContent ?? "").replace(/\n+$/, "");
+        // An empty <pre> appears while a code block is still rendering. Emitting
+        // a bare fence for it turns "nothing yet" into something that looks like
+        // content -- a truncated read then reports 8 characters of answer.
+        if (body.trim() === "") return;
         parts.push(`\n\`\`\`${lang}\n${body}\n\`\`\`\n`);
         return;
       }
@@ -133,21 +158,41 @@ export async function waitForSettled(
   page: Page,
   timeoutMs: number,
 ): Promise<{ settled: boolean; snapshot: MessageSnapshot | null }> {
-  const { streamQuietMs, streamPollMs } = timings();
+  const { streamQuietMs, streamPollMs, stuckIndicatorMs } = timings();
   const deadline = Date.now() + timeoutMs;
   let lastText = "";
   let quietSince = 0;
 
   let lastGood: MessageSnapshot | null = null;
 
+  let polls = 0;
+  let nullReads = 0;
+  let textChanges = 0;
+
   while (Date.now() < deadline) {
-    const streaming = await isStreaming(page);
+    polls++;
+    const stream = await streamingState(page);
+    const streaming = stream.streaming;
     const snap = await lastMessage(page, "assistant");
+
+    // Every poll is logged at debug level. Settling is the one place where a
+    // wrong answer is invisible -- the command simply hangs until its timeout --
+    // so being able to see WHY it did not settle is worth the log volume.
+    log.debug("settle poll", {
+      poll: polls,
+      streaming,
+      via: stream.via,
+      matches: stream.matches,
+      read: snap === null ? "null" : "ok",
+      len: snap?.text.length ?? -1,
+      quietMs: quietSince ? Date.now() - quietSince : 0,
+    });
 
     // A null read means the thread re-rendered mid-poll, not that the answer
     // changed. Treating it as a change would restart the quiet timer on every
     // transient hiccup and make settling needlessly slow and flaky.
     if (snap === null) {
+      nullReads++;
       await sleep(streamPollMs);
       continue;
     }
@@ -155,14 +200,47 @@ export async function waitForSettled(
     const text = snap.text;
 
     if (text !== lastText) {
+      textChanges++;
       lastText = text;
       quietSince = 0;
-    } else if (!streaming && text.length > 0) {
+    } else if (text.length > 0) {
       if (quietSince === 0) quietSince = Date.now();
-      if (Date.now() - quietSince >= streamQuietMs) return { settled: true, snapshot: snap };
+      const quietFor = Date.now() - quietSince;
+
+      if (!streaming && quietFor >= streamQuietMs) {
+        log.debug("settled", { polls, nullReads, textChanges, via: "stop-button-gone" });
+        return { settled: true, snapshot: snap };
+      }
+
+      // Safety net. The stop button is a hint; unchanged text is the evidence.
+      // A single indicator that never clears must not be able to hang a command
+      // for the full read timeout -- that turns a cosmetic UI quirk into a
+      // three-minute stall with no explanation. Observed in practice: runs where
+      // the answer had long since stabilised and streaming still read true for
+      // 641 consecutive polls.
+      if (streaming && quietFor >= stuckIndicatorMs) {
+        log.warn("settled on text stability; the streaming indicator never cleared", {
+          polls,
+          textChanges,
+          quietForMs: quietFor,
+          stuckOn: stream.via,
+        });
+        return { settled: true, snapshot: snap };
+      }
     }
     await sleep(streamPollMs);
   }
+
+  // Timing out here is the failure mode that looks like a hang, so say exactly
+  // what the loop saw rather than leaving it to be reconstructed later.
+  log.warn("settle timed out", {
+    polls,
+    nullReads,
+    textChanges,
+    lastLen: lastText.length,
+    stuckOn: (await streamingState(page)).via,
+    timeoutMs,
+  });
   if (lastGood) return { settled: false, snapshot: lastGood };
   return { settled: false, snapshot: await lastMessage(page, "assistant") };
 }

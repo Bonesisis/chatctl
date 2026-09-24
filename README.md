@@ -194,7 +194,7 @@ ssh my-mac chatctl send --account work --tab projekt1 "Hallo" --wait
 | `chatctl find-tab` | Search tabs (`--url`, `--title`, `--conv`); never acts |
 | `chatctl send <message>` | Send to exactly one chat (`--wait`, `--timeout`) |
 | `chatctl read` | Read the latest answer (`--wait`, `--timeout`, `--raw-html`) |
-| `chatctl split` | Two independent questions to two chats in parallel, both answers (`--json-out`) |
+| `chatctl split` | Two independent questions to two chats in parallel, optionally merged by a third (`--synth-account`, `--json-out`) |
 | `chatctl inspect` | Full guard + selector report |
 | `chatctl model show` | Currently selected model (read-only) |
 | `chatctl model set` | Not implemented — see [ROADMAP](docs/ROADMAP.md) |

@@ -92,6 +92,12 @@ export const selectorsSchema = z.object({
     streamQuietMs: z.number().int().positive(),
     streamPollMs: z.number().int().positive(),
     defaultReadTimeoutMs: z.number().int().positive(),
+    /**
+     * How long unchanged text alone is allowed to settle a response when the
+     * streaming indicator refuses to clear. Prevents one stuck selector from
+     * stalling a command for the whole read timeout.
+     */
+    stuckIndicatorMs: z.number().int().positive().default(12_000),
   }),
 });
 export type Selectors = z.infer<typeof selectorsSchema>;

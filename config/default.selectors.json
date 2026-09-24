@@ -68,7 +68,8 @@
     "domReadyMs": 8000,
     "streamQuietMs": 1200,
     "streamPollMs": 250,
-    "defaultReadTimeoutMs": 180000
+    "defaultReadTimeoutMs": 180000,
+    "stuckIndicatorMs": 12000
   },
   "conditional": [
     "sendButton",

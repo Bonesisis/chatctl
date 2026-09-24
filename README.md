@@ -78,7 +78,7 @@ the browser, or pick a target when the one you named is ambiguous.
 | | |
 |---|---|
 | OS | macOS (tested on 14–27). Linux should work; the launcher falls back to a direct spawn. |
-| Node | 20 or newer |
+| Node | 22 or newer (Node 20 is end-of-life) |
 | Browser | Google Chrome, Chromium, Chrome for Testing, Edge or Brave |
 | Tools | `lsof` and `ps` — guard G2 depends on them |
 

@@ -22,10 +22,13 @@ export function doctor(): CheckRow[] {
   const rows: CheckRow[] = [];
 
   rows.push({ name: "platform", status: "ok", detail: `${platform()} ${release()} (${arch()})` });
+  // Keep in sync with package.json "engines". Node 20 reached end of life in
+  // April 2026 and its bundled undici breaks jsdom, which the test suite uses.
+  const MIN_NODE = 22;
   rows.push({
     name: "node",
-    status: majorVersion() >= 20 ? "ok" : "fail",
-    detail: `${process.version}${majorVersion() >= 20 ? "" : " -- chatctl needs Node 20 or newer"}`,
+    status: majorVersion() >= MIN_NODE ? "ok" : "fail",
+    detail: `${process.version}${majorVersion() >= MIN_NODE ? "" : ` -- chatctl needs Node ${MIN_NODE} or newer`}`,
   });
 
   for (const tool of ["lsof", "ps"]) {

@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node 20+
+- Node 22+ (Node 20 is end-of-life)
 - A Chromium-based browser (Google Chrome recommended)
 - `lsof` and `ps` (standard on macOS and Linux)
 

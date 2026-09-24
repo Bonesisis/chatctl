@@ -190,6 +190,12 @@ found.
 
 ## 7. Development
 
+**Node 22 is the floor** (`package.json` engines, `.nvmrc`, the CI matrix and
+`ops/doctor.ts` must stay in sync). Node 20 reached end of life in April 2026,
+and its bundled `undici` lacks `webidl.util.markAsUncloneable`, which `jsdom`
+calls — the test suite fails outright there. This surfaced as a red CI run on
+the first push; it is not a hypothetical.
+
 ```bash
 npm ci
 npm run typecheck

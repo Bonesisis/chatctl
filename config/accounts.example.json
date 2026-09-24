@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "accounts": [
+    {
+      "alias": "work",
+      "profileDir": "~/.chatctl/profiles/work",
+      "debugPort": 9222,
+      "expectedEmail": "you@company.example",
+      "identityMode": "strict"
+    },
+    {
+      "alias": "privat",
+      "profileDir": "~/.chatctl/profiles/privat",
+      "debugPort": 9223,
+      "identityMode": "warn"
+    }
+  ]
+}

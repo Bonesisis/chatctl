@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "verifiedAt": "2026-09-24",
+  "origins": [
+    "https://chatgpt.com",
+    "https://chat.openai.com"
+  ],
+  "pathPatterns": {
+    "conversation": "^/c/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    "projectChat": "^/g/g-p-[A-Za-z0-9_-]+(/(c|project)/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?/?$",
+    "gptConversation": "^/g/g-(?!p-)[A-Za-z0-9_-]+/c/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    "gptRoot": "^/g/g-(?!p-)[A-Za-z0-9_-]+/?$",
+    "newChat": "^/$",
+    "codex": "^/codex/?$"
+  },
+  "denyPaths": [
+    "^/auth",
+    "^/api",
+    "^/admin",
+    "^/settings",
+    "^/share",
+    "^/gpts",
+    "^/pricing"
+  ],
+  "conversationIdFrom": [
+    "^/c/([0-9a-fA-F-]{36})$",
+    "^/g/g-p-[A-Za-z0-9_-]+/(?:c|project)/([0-9a-fA-F-]{36})$",
+    "^/g/g-[A-Za-z0-9_-]+/c/([0-9a-fA-F-]{36})$"
+  ]
+}

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+*.log
+
+# Runtime state lives in ~/.chatctl and must never be committed.
+# These entries only guard against accidental local copies.
+.chatctl/
+profiles/
+accounts.json
+aliases.json
+state.json
+chatctl-*.tgz

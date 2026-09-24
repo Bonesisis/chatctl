@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "verifiedAt": "2026-09-24",
+  "note": "Every entry is a fallback chain, tried in order. The first hit wins. If a non-primary entry wins, chatctl reports SELECTOR_DRIFT so you know the UI moved. See docs/SELECTORS.md before editing.",
+  "chains": {
+    "composer": [
+      "#prompt-textarea",
+      "div[contenteditable='true'][id='prompt-textarea']",
+      "form div[contenteditable='true']",
+      "textarea[data-id='root']"
+    ],
+    "sendButton": [
+      "[data-testid='send-button']",
+      "button[aria-label='Send prompt']",
+      "form button[type='submit']:not([disabled])"
+    ],
+    "stopButton": [
+      "[data-testid='stop-button']",
+      "button[aria-label='Stop streaming']",
+      "button[aria-label='Stop generating']"
+    ],
+    "threadRoot": [
+      "main div.flex.flex-col.text-sm",
+      "main [role='presentation']",
+      "main"
+    ],
+    "anyMessage": [
+      "[data-message-author-role]",
+      "[data-testid^='conversation-turn-']"
+    ],
+    "assistantMessage": [
+      "[data-message-author-role='assistant']"
+    ],
+    "userMessage": [
+      "[data-message-author-role='user']"
+    ],
+    "messageContent": [
+      ".markdown",
+      "[data-message-content]",
+      ":scope"
+    ],
+    "loginWall": [
+      "[data-testid='login-button']",
+      "a[href*='/auth/login']",
+      "button[data-testid='mobile-login-button']"
+    ],
+    "botCheck": [
+      "#challenge-running",
+      "#cf-challenge-running",
+      "iframe[src*='challenges.cloudflare.com']",
+      "[data-translate='checking_browser']"
+    ],
+    "modelSwitcherButton": [
+      "[data-testid='model-switcher-dropdown-button']",
+      "button[aria-label*='Model selector']"
+    ],
+    "modelSwitcherItem": [
+      "[data-testid^='model-switcher-']",
+      "[role='menuitem']"
+    ],
+    "accountMenuButton": [
+      "[data-testid='profile-button']",
+      "button[aria-label*='Open Profile Menu']"
+    ]
+  },
+  "timings": {
+    "domReadyMs": 8000,
+    "streamQuietMs": 1200,
+    "streamPollMs": 250,
+    "defaultReadTimeoutMs": 180000
+  }
+}

@@ -160,7 +160,18 @@ async function verifyLanded(page: Page, requestedUrl: string, wantedConv: string
     });
   }
 
-  const shape = await checkPageShape(page);
+  // Poll for the chat surface to mount rather than checking once. A single
+  // check loses a race the SPA always wins: the conversation id appears in the
+  // URL a moment before ProseMirror is mounted, so an immediate check sees "no
+  // composer" and wrongly condemns a page that becomes usable a second later.
+  // A login wall or bot check, by contrast, will not resolve by waiting, so we
+  // break out the instant one is detected.
+  const shapeDeadline = Date.now() + timings().domReadyMs;
+  let shape = await checkPageShape(page);
+  while (!shape.ok && !shape.loginWall && !shape.botCheck && Date.now() < shapeDeadline) {
+    await sleep(250);
+    shape = await checkPageShape(page);
+  }
   if (shape.ok) return;
 
   // A login wall or a bot check is something the user resolves in that very

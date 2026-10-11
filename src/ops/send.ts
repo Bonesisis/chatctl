@@ -11,6 +11,7 @@ import { loadAllowlist } from "../config/load.js";
 import type { ResolvedAccount } from "../accounts/registry.js";
 import type { TargetSelector } from "../chats/resolve.js";
 import { sleep } from "../browser/endpoint.js";
+import { log } from "../core/logger.js";
 
 export interface SendOptions {
   account: ResolvedAccount;
@@ -109,20 +110,36 @@ async function typeIntoComposer(page: Page, message: string): Promise<void> {
  * on the submit control is unambiguous.
  */
 async function clickSend(page: Page): Promise<void> {
-  const r = await resolveChain(page, "sendButton");
-  if (r.hit === null) {
-    fail("E_PAGE_SHAPE_INVALID", "No send button found; the message was typed but NOT sent.", {
-      details: r.miss.tried.map((s) => `tried: ${s}`),
-      hint: "Clear the composer in the browser window before retrying. See docs/SELECTORS.md.",
-    });
+  // Prefer an explicit send button: it is unambiguous. But ChatGPT ships
+  // different composer variants per account (A/B), and some render no locatable
+  // send control at all -- only an icon button with no stable selector. On
+  // those, pressing Enter in the ProseMirror composer submits (Shift+Enter is
+  // newline). Enter was avoided as the primary path because its meaning is
+  // context-dependent, but as a FALLBACK it is safe here precisely because the
+  // caller verifies afterwards that the message actually appeared in the
+  // thread -- a stray newline fails loudly rather than sending the wrong thing.
+  const deadline = Date.now() + 5000;
+  let r = await resolveChain(page, "sendButton");
+  while (r.hit === null && Date.now() < deadline) {
+    await sleep(200);
+    r = await resolveChain(page, "sendButton");
   }
-  try {
-    await r.locator.first().click({ timeout: 5000 });
-  } catch (e) {
-    fail("E_SEND_UNCONFIRMED", "Could not click the send button; the message may still be sitting in the composer.", {
-      cause: e,
-    });
+
+  if (r.hit !== null) {
+    try {
+      await r.locator.first().click({ timeout: 5000 });
+      return;
+    } catch (e) {
+      fail("E_SEND_UNCONFIRMED", "Could not click the send button; the message may still be sitting in the composer.", {
+        cause: e,
+      });
+    }
   }
+
+  // No send button in this variant -- fall back to Enter. The post-send check
+  // in confirmUserMessage is what makes this safe.
+  log.warn("no send button located; submitting with Enter", {});
+  await page.keyboard.press("Enter");
 }
 
 /** Post-condition: the message really is in the thread as a user turn. */

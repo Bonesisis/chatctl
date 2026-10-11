@@ -5,7 +5,7 @@ things are the way they are, and what not to reverse — is in
 [HANDOFF.md](HANDOFF.md). **This file is the quick answer to "is X done?";
 HANDOFF.md is the answer to "why".**
 
-**Last updated:** 2026-09-24 · **Version:** 0.1.0 · **Tests:** 98 · **CI:** green (Node 22/24 × ubuntu/macos)
+**Last updated:** 2026-09-24 · **Version:** 0.1.0 · **Tests:** 98 · **selectors:** v3 (2026-10-11) · **CI:** green (Node 22/24 × ubuntu/macos)
 
 ## Legend
 
@@ -18,6 +18,8 @@ HANDOFF.md is the answer to "why".**
 | **plan** | designed, nothing written |
 | **open** | known gap, no design yet |
 | **operator** | needs a human action that chatctl will not perform |
+
+> **2026-10-11:** ChatGPT redesign broke the v2 selectors (removed the `data-testid` hooks and `#prompt-textarea`). Updated to **v3**; WGonzo1 verified end to end. **WGonzo2 is on a voice-forward composer A/B variant with no send button and no Enter-submit — currently not driveable; this is an account-side UI experiment, not a chatctl regression.**
 
 ## Capabilities
 

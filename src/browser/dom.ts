@@ -44,8 +44,20 @@ export async function isStreaming(page: Page): Promise<boolean> {
 export async function listMessageIds(page: Page): Promise<string[]> {
   const r = await resolveChain(page, "anyMessage");
   if (r.hit === null) return [];
+  // Since the late-2026 redesign a turn is identified by data-turn-key (a UUID),
+  // not data-message-id. Read whichever is present so the before/after snapshot
+  // that send-confirmation relies on keeps working across UI versions.
   return r.locator.evaluateAll((nodes) =>
-    nodes.map((n) => (n as HTMLElement).getAttribute("data-message-id") ?? (n as HTMLElement).id ?? ""),
+    nodes.map((n) => {
+      const e = n as HTMLElement;
+      return (
+        e.getAttribute("data-turn-key") ??
+        e.getAttribute("data-message-id") ??
+        e.getAttribute("data-chatgpt-selection-message-id") ??
+        e.id ??
+        ""
+      );
+    }),
   );
 }
 
@@ -75,7 +87,23 @@ export async function lastMessage(page: Page, role: "assistant" | "user"): Promi
 
   const node = r.locator.last();
   try {
-    const messageId = await node.getAttribute("data-message-id", { timeout: READ_TIMEOUT_MS });
+    // The content node (markdown body / user bubble) carries no id itself; the
+    // stable id sits on the enclosing [data-turn-key]. Fall back to the old
+    // data-message-id for older ChatGPT builds.
+    const messageId = await node.evaluate(
+      (el) => {
+        const e = el as HTMLElement;
+        const turn = e.closest("[data-turn-key]") as HTMLElement | null;
+        return (
+          turn?.getAttribute("data-turn-key") ??
+          e.getAttribute("data-message-id") ??
+          e.closest("[data-message-id]")?.getAttribute("data-message-id") ??
+          null
+        );
+      },
+      undefined,
+      { timeout: READ_TIMEOUT_MS },
+    );
     const text = await extractText(node, READ_TIMEOUT_MS);
     return { messageId, role, text };
   } catch {

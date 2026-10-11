@@ -176,6 +176,50 @@ Content, newlines and indentation are preserved correctly; only the language tag
 is missing. The `language-*` lookup stays in the code because it costs nothing
 and would work again if that changes.
 
+
+## Verified findings, 2026-10-11 (selectors v3)
+
+ChatGPT shipped a large redesign between late September and mid-October 2026.
+Checked against Chrome 154 on a live signed-in session:
+
+| What | Change |
+|---|---|
+| `data-testid` hooks | **almost entirely removed** — only two unrelated ones remain page-wide |
+| Composer | `#prompt-textarea` gone; it is now a bare `.ProseMirror` contenteditable inside the form |
+| Send button | `aria-label="Send"`, `type=submit` (was `data-testid='send-button'` / `"Send prompt"`) |
+| Stop button | `aria-label="Stop"` (was `data-testid='stop-button'`) |
+| Messages | `[data-message-author-role]` gone. A turn is `[data-turn-key]` (UUID); the user text is `[data-user-message-bubble]`; the assistant text is `[data-markdown-text-style]` |
+| Profile button | `aria-label="Open profile menu"` (was `accounts-profile-button`) |
+
+v3 puts these first and keeps the old selectors as fallbacks. `chatctl inspect`
+on WGonzo1 reports every chain `primary` again, and send/read/split work.
+
+### Two timing fixes the redesign forced
+
+The new SPA mounts the composer a beat *after* the conversation id appears in
+the URL, and the send button a beat after the first keystroke. Two single-shot
+checks that used to pass now lost that race:
+
+- `openChat` verified page shape once, immediately after the URL matched, and
+  closed the tab when the composer was not yet there. It now **polls** for the
+  shape up to `domReadyMs`, breaking out early only on a login wall or bot check.
+- `send`'s click-the-send-button step checked once. It now polls for the button,
+  and if none is ever found, **falls back to pressing Enter** — safe only because
+  the post-send check already verifies the message actually appeared.
+
+### Known unsupported: voice-forward composer variant
+
+ChatGPT runs per-account A/B experiments. The account behind `WGonzo2`
+(a consumer login) is on a composer variant with **no locatable send button at
+all** — its footer offers only "Add files", "Dictate" and "Start Voice" — and
+where **Enter does not submit**. chatctl cannot drive send on that variant and
+fails cleanly with `E_SEND_UNCONFIRMED` rather than clicking an unidentified
+control. This is deliberate: guessing at an unlabeled icon button is exactly the
+blind action the tool refuses. The same conversations are fully driveable from
+an account on the standard variant (`WGonzo1` here). If your main account lands
+on the voice variant, there is no reliable automation path until it rotates back
+or exposes a labelled send control.
+
 ## Text extraction is best-effort
 
 `extractText()` walks the message DOM and reconstructs:

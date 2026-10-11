@@ -207,18 +207,49 @@ checks that used to pass now lost that race:
   and if none is ever found, **falls back to pressing Enter** — safe only because
   the post-send check already verifies the message actually appeared.
 
-### Known unsupported: voice-forward composer variant
+### Correction: the two accounts are NOT on different send mechanisms
 
-ChatGPT runs per-account A/B experiments. The account behind `WGonzo2`
-(a consumer login) is on a composer variant with **no locatable send button at
-all** — its footer offers only "Add files", "Dictate" and "Start Voice" — and
-where **Enter does not submit**. chatctl cannot drive send on that variant and
-fails cleanly with `E_SEND_UNCONFIRMED` rather than clicking an unidentified
-control. This is deliberate: guessing at an unlabeled icon button is exactly the
-blind action the tool refuses. The same conversations are fully driveable from
-an account on the standard variant (`WGonzo1` here). If your main account lands
-on the voice variant, there is no reliable automation path until it rotates back
-or exposes a labelled send control.
+An earlier revision of this file claimed one account (`WGonzo2`) was on a
+"voice-forward composer variant with no send button" that chatctl could not
+drive. **That was wrong** -- a misdiagnosis from three compounding bugs on my
+side, not an account difference. Both accounts drive identically. Recorded here
+because a wrong conclusion left in the docs is worse than none:
+
+1. **Bulk insert vs. real typing.** `send` used `keyboard.insertText`, one bulk
+   event. ChatGPT's composer only reveals its send control once it registers
+   *input*, and on some variants a single bulk insert does not trigger that
+   React state update -- so the send button never appeared. Typing per
+   character (with newlines sent as Shift+Enter, never a bare Enter that would
+   submit early) fires the events the editor listens for, and the send button
+   materialises on every variant.
+
+2. **Two `.ProseMirror` on the page.** A conversation can show a second visible
+   contenteditable -- a "Start writing" canvas editor (`aria-label="Start
+   writing"`) alongside the real message composer (`aria-label="Ask ChatGPT"`).
+   Taking the first visible `.ProseMirror` sometimes landed on the canvas box,
+   so typing went nowhere. The composer selector is now pinned to
+   **`.ProseMirror[data-composer-markdown]`**, which uniquely identifies the
+   message composer on both accounts, with `form .ProseMirror` and bare
+   `.ProseMirror` as fallbacks.
+
+3. **Exact read-back vs. a markdown composer.** The composer carries
+   `data-composer-markdown` and reformats as you type: `- x` becomes a bullet,
+   `1. x` a numbered item, and those markers drop out of `innerText`. The
+   send-confirmation compared text exactly and rejected every structured
+   message. It now compares the alphanumeric **skeleton** and requires the
+   message's head and tail to both survive plus at least 80% of its length --
+   which tolerates dropped markers but still catches real truncation.
+
+Two timing fixes went in alongside: `openChat` and the send-button lookup now
+**poll** for their element instead of checking once, because the redesigned SPA
+mounts the composer a beat after the URL changes and the send button a beat
+after the first keystroke. And `send` falls back to pressing Enter if no send
+button is ever found -- safe only because the post-send check verifies the
+message actually appeared.
+
+Verified end to end on both accounts (standard and the other variant):
+single-line, multi-line, and `split` with a markdown-structured synthesis
+prompt, all green.
 
 ## Text extraction is best-effort
 

@@ -1,11 +1,12 @@
 {
   "version": 3,
   "verifiedAt": "2026-10-11",
-  "note": "Fallback chains, first hit wins; a non-primary hit is reported as SELECTOR_DRIFT. v3 tracks ChatGPT's late-2026 redesign: the data-testid hooks and #prompt-textarea were removed, messages are no longer [data-message-author-role]. New anchors verified against Chrome 154 / chatgpt.com on the date above. Old selectors are kept as fallbacks so older ChatGPT builds still work. `conditional` chains may legitimately be absent; `scoped` chains are only meaningful inside a message node. See docs/SELECTORS.md before editing.",
+  "note": "Fallback chains, first hit wins; a non-primary hit is reported as SELECTOR_DRIFT. v3 tracks ChatGPT's late-2026 redesign: the data-testid hooks and #prompt-textarea were removed, messages are no longer [data-message-author-role]. New anchors verified against Chrome 154 / chatgpt.com on the date above. Old selectors are kept as fallbacks so older ChatGPT builds still work. `conditional` chains may legitimately be absent; `scoped` chains are only meaningful inside a message node. See docs/SELECTORS.md before editing. composer is pinned to [data-composer-markdown]: a conversation may hold a second visible .ProseMirror (an 'Ask ChatGPT' composer plus a 'Start writing' canvas editor), and only the one carrying data-composer-markdown is the message box.",
   "chains": {
     "composer": [
+      ".ProseMirror[data-composer-markdown]",
+      "form .ProseMirror",
       ".ProseMirror",
-      "form [contenteditable='true']",
       "#prompt-textarea",
       "textarea[data-id='root']"
     ],

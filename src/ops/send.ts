@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core";
-import { composer, lastMessage, listMessageIds, waitForSettled, type MessageSnapshot } from "../browser/dom.js";
+import { composer, firstVisible, lastMessage, listMessageIds, waitForSettled, type MessageSnapshot } from "../browser/dom.js";
 import { withConnection } from "../browser/connect.js";
 import { resolveChain, timings } from "../config/selectors.js";
 import { fail } from "../core/errors.js";
@@ -89,15 +89,50 @@ async function typeIntoComposer(page: Page, message: string): Promise<void> {
   await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
   await page.keyboard.press("Backspace");
 
-  await page.keyboard.insertText(message);
-  await sleep(120);
+  // Type per character rather than inserting the whole string at once.
+  //
+  // ChatGPT's composer only reveals its send control once it registers input,
+  // and on some account variants a single bulk insertText does NOT trigger that
+  // React state update -- the send button never appears and the message can't
+  // be sent. Per-character typing fires the keydown/input events the editor
+  // actually listens for, so the send button materialises on every variant.
+  //
+  // The catch: Enter submits in this editor, so a raw newline mid-message would
+  // fire the message off half-written. Newlines are therefore entered as
+  // Shift+Enter (a soft line break), and only the explicit send step presses
+  // the button. This is why the message is typed line by line.
+  const lines = message.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0) await page.keyboard.press("Shift+Enter");
+    if (lines[i]) await page.keyboard.type(lines[i] as string, { delay: 12 });
+  }
+  await sleep(150);
 
   const actual = (await box.innerText().catch(() => "")).trim();
   const expected = message.trim();
-  if (normalize(actual) !== normalize(expected)) {
+  // Verify what landed in the composer -- but the composer is markdown-aware
+  // (data-composer-markdown), so an exact match is impossible: a line like
+  // "- x" renders as a bullet and "1. x" as a numbered item, and innerText then
+  // omits those markers. An exact (or even whitespace-normalised) comparison
+  // rejects every structured message.
+  //
+  // What this check must actually catch is truncation or wholesale corruption
+  // -- the message typed only halfway, or not at all. So compare alphanumeric
+  // skeletons and require that the message's head AND tail both survived and
+  // that little was lost overall. Dropped list markers cost a character or two;
+  // a truncated message loses its head or tail or a large fraction of its body.
+  const exp = skeleton(expected);
+  const act = skeleton(actual);
+  const sample = Math.min(24, exp.length);
+  const head = exp.slice(0, sample);
+  const tail = exp.slice(exp.length - sample);
+  const intact =
+    exp.length === 0 ||
+    (act.length > 0 && act.includes(head) && act.includes(tail) && act.length >= Math.floor(exp.length * 0.8));
+  if (!intact) {
     fail("E_COMPOSER_MISMATCH", "The composer does not contain the message that was about to be sent. Nothing was sent.", {
       details: [`expected (${expected.length} chars): ${preview(expected)}`, `actual   (${actual.length} chars): ${preview(actual)}`],
-      hint: "This usually means the editor transformed the input. Try a simpler message, or report the case.",
+      hint: "This usually means the editor dropped or truncated the input. Try a simpler message, or report the case.",
     });
   }
 }
@@ -127,7 +162,7 @@ async function clickSend(page: Page): Promise<void> {
 
   if (r.hit !== null) {
     try {
-      await r.locator.first().click({ timeout: 5000 });
+      await (await firstVisible(r.locator)).click({ timeout: 5000 });
       return;
     } catch (e) {
       fail("E_SEND_UNCONFIRMED", "Could not click the send button; the message may still be sitting in the composer.", {
@@ -145,12 +180,23 @@ async function clickSend(page: Page): Promise<void> {
 /** Post-condition: the message really is in the thread as a user turn. */
 async function confirmUserMessage(page: Page, message: string, before: Set<string>): Promise<string | null> {
   const deadline = Date.now() + 15_000;
-  const expected = normalize(message.trim());
+  // Head/tail skeleton match, for the same reason as the composer read-back:
+  // the sent user message is rendered with markdown applied, so its text no
+  // longer matches the raw input character for character. Requiring the sent
+  // message's head and tail to both appear in the newest user bubble confirms
+  // the right message landed without demanding exact fidelity.
+  const exp = skeleton(message.trim());
+  const sample = Math.min(24, exp.length);
+  const head = exp.slice(0, sample);
+  const tail = exp.slice(exp.length - sample);
 
   while (Date.now() < deadline) {
     const snap = await lastMessage(page, "user");
-    if (snap && normalize(snap.text) === expected) {
-      if (!snap.messageId || !before.has(snap.messageId)) return snap.messageId;
+    if (snap) {
+      const act = skeleton(snap.text);
+      if (exp.length === 0 || (act.includes(head) && act.includes(tail))) {
+        if (!snap.messageId || !before.has(snap.messageId)) return snap.messageId;
+      }
     }
     await sleep(250);
   }
@@ -174,8 +220,15 @@ async function waitForConversationId(page: Page, urlBefore: string): Promise<str
   return null;
 }
 
-function normalize(s: string): string {
-  return s.replace(/\s+/g, " ").trim();
+/**
+ * The alphanumeric skeleton of a string: lower-cased letters and digits only,
+ * every space, punctuation and markdown marker removed. Used to compare what
+ * was typed against what the markdown-aware composer rendered -- it ignores
+ * cosmetic reformatting (bullets, soft breaks) but still changes when words go
+ * missing, which is the corruption the comparison must catch.
+ */
+function skeleton(s: string): string {
+  return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
 function preview(s: string, n = 120): string {

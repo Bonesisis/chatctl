@@ -19,7 +19,7 @@ HANDOFF.md is the answer to "why".**
 | **open** | known gap, no design yet |
 | **operator** | needs a human action that chatctl will not perform |
 
-> **2026-10-11:** ChatGPT redesign broke the v2 selectors (removed the `data-testid` hooks and `#prompt-textarea`). Updated to **v3**; WGonzo1 verified end to end. **WGonzo2 is on a voice-forward composer A/B variant with no send button and no Enter-submit — currently not driveable; this is an account-side UI experiment, not a chatctl regression.**
+> **2026-10-11:** ChatGPT shipped a UI redesign that broke the v2 selectors (removed the `data-testid` hooks and `#prompt-textarea`). Updated to **v3** and verified end to end on **both** accounts: single-line, multi-line, and `split` with synthesis. Getting WGonzo2 working took three fixes beyond selectors — per-character typing (the send button only appears on real input), pinning the composer to `.ProseMirror[data-composer-markdown]` (a second 'Start writing' editor can be present), and head/tail skeleton verification instead of exact read-back (the composer is markdown-aware). An earlier note here calling WGonzo2 an undriveable voice variant was a misdiagnosis and is retracted.
 
 ## Capabilities
 

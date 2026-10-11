@@ -282,5 +282,21 @@ export async function composer(page: Page): Promise<Locator> {
       hint: "The ChatGPT UI may have changed. See docs/SELECTORS.md for how to update the selector chain.",
     });
   }
-  return r.locator.first();
+  // The page can hold more than one .ProseMirror: the main composer plus a
+  // hidden "find in thread" one. Blindly taking .first() can land on the hidden
+  // one, and then nothing gets typed and no send button appears. Return the
+  // first VISIBLE match instead. Visibility is resolved here rather than with a
+  // `:visible` selector because the config selectors are also validated with
+  // querySelector in tests, which does not understand that pseudo-class.
+  return firstVisible(r.locator);
+}
+
+/** First visible match of a locator, falling back to the first if none report visible. */
+export async function firstVisible(locator: Locator): Promise<Locator> {
+  const count = await locator.count();
+  for (let i = 0; i < count; i++) {
+    const nth = locator.nth(i);
+    if (await nth.isVisible().catch(() => false)) return nth;
+  }
+  return locator.first();
 }

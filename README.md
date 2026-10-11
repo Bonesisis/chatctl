@@ -391,6 +391,15 @@ table, and [docs/HANDOFF.md](docs/HANDOFF.md) for the reasoning, what was
 verified how, and where to pick the work up. Architecture is in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Skill: ask both accounts
+
+`.claude/skills/ask-both-accounts/` is an Agent Skill that teaches any
+Claude-Code-capable AI to fan a task out to both logged-in ChatGPT accounts via
+`chatctl split` and bring back (optionally merged) answers. Give it to an AI and
+it will reliably follow the guard-first workflow — discover the live setup,
+refuse ambiguous targets, never guess. See the skill file for the full
+contract.
+
 ## Development
 
 ```bash
